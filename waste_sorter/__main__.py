@@ -7,12 +7,52 @@ from pathlib import Path
 from .decision import Item, Decision, Gate, assess, VALID
 
 
+def apply_camera_settings(cv2, cap, args):
+    """Apply requested manual camera settings and report what the driver reads back.
+
+    Readback is not proof on every driver; on a C920e with DirectShow, manual focus,
+    exposure and white balance were confirmed by measured sharpness/brightness changes.
+    DirectShow reports AUTOFOCUS as 2.0 in manual mode and cannot read AUTO_EXPOSURE.
+    """
+    for _ in range(5):  # let the stream start before changing controls
+        cap.read()
+    requested = {'focus': args.focus, 'exposure': args.exposure, 'white_balance': args.white_balance}
+    accepted = {}
+    if args.focus is not None:
+        accepted['focus'] = (cap.set(cv2.CAP_PROP_AUTOFOCUS, 0) and
+                             cap.set(cv2.CAP_PROP_FOCUS, args.focus))
+    if args.exposure is not None:
+        # 0.25 selects manual exposure for DirectShow/V4L2 in OpenCV.
+        accepted['exposure'] = (cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25) and
+                                cap.set(cv2.CAP_PROP_EXPOSURE, args.exposure))
+    if args.white_balance is not None:
+        accepted['white_balance'] = (cap.set(cv2.CAP_PROP_AUTO_WB, 0) and
+                                     cap.set(cv2.CAP_PROP_WB_TEMPERATURE, args.white_balance))
+    readback = {'autofocus': cap.get(cv2.CAP_PROP_AUTOFOCUS), 'focus': cap.get(cv2.CAP_PROP_FOCUS),
+                'exposure': cap.get(cv2.CAP_PROP_EXPOSURE), 'gain': cap.get(cv2.CAP_PROP_GAIN),
+                'auto_wb': cap.get(cv2.CAP_PROP_AUTO_WB),
+                'white_balance': cap.get(cv2.CAP_PROP_WB_TEMPERATURE)}
+    for name, ok in accepted.items():
+        if not ok:
+            print(f'WARNING: camera driver rejected manual {name}; it may still be automatic.', flush=True)
+    print('Camera settings readback:', json.dumps(readback), flush=True)
+    return {'backend': cap.getBackendName(), 'requested': requested,
+            'accepted': accepted, 'readback': readback}
+
+
 def main():
     parser = argparse.ArgumentParser(description='Supervised webcam sorting demo; no Arduino')
     parser.add_argument('--camera', type=int, default=0)
     parser.add_argument('--weights', type=Path, help='Existing local YOLO detection checkpoint; no automatic download')
     parser.add_argument('--config', type=Path, default=Path('config/demo.json'))
     parser.add_argument('--device', default='cpu', help='cpu or mps (benchmark before using)')
+    # Fixed camera settings keep the empty-tray background (B) valid. The camera
+    # forgets them on every reopen, so they are applied at each start.
+    # Value scales were checked only for a C920e with Windows DirectShow.
+    parser.add_argument('--focus', type=int, help='Disable autofocus and set focus (C920e: 0-250, step 5)')
+    parser.add_argument('--exposure', type=float,
+                        help='Disable auto exposure and set exposure (DirectShow log2 seconds, e.g. -6)')
+    parser.add_argument('--white-balance', type=int, help='Disable auto white balance and set Kelvin (e.g. 4000)')
     args = parser.parse_args()
     cfg = json.loads(args.config.read_text())
     if not 0 <= cfg['candidate_threshold'] <= cfg['classification_threshold'] <= 1:
@@ -54,6 +94,10 @@ def main():
                          'in the OS privacy settings.')
     print('Camera opened:', int(cap.get(3)), 'x', int(cap.get(4)), 'FPS:', cap.get(5),
           'backend:', cap.getBackendName(), flush=True)
+    camera_settings = apply_camera_settings(cv2, cap, args)
+    if all(v is None for v in camera_settings['requested'].values()):
+        print('Camera auto focus/exposure/white balance remain ON; brightness or focus drift can '
+              'break the empty-tray background. Consider --focus, --exposure, --white-balance.', flush=True)
     print('B: calibrate EMPTY tray; S: save image; Q: quit. Commands are demo events only.', flush=True)
     gate = Gate(cfg)
     background = previous = None
@@ -178,6 +222,7 @@ def main():
                 cv2.imwrite(str(folder/(name+'.jpg')),frame)
                 (folder/(name+'.json')).write_text(json.dumps({'session_id':session,'status':shown.status,
                     'items':[vars(i) for i in items], 'boxes_roi':boxes, 'roi':[x0,y0,x1,y1],
+                    'camera':camera_settings,
                     'ground_truth':None},indent=2))
                 print('Saved', folder/name, flush=True)
     finally:
