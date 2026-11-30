@@ -6,6 +6,12 @@
 // Share supply ground with Arduino GND. Never join motor output pins.
 // Check both shafts' directions before connecting them mechanically.
 // At every reset the current shaft positions are ASSUMED to be 0 degrees.
+// Traffic light (common GND, built-in resistors): red D2, yellow D3, green D12.
+// 16x2 I2C LCD: SDA A4, SCL A5, GND GND, VCC 5V if the module is 5V-rated.
+
+#include <Wire.h>
+#include <hd44780.h>
+#include <hd44780ioClass/hd44780_I2Cexp.h>
 
 const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolution
 const int HOLD_MS = 1000;
@@ -14,6 +20,11 @@ const int NUDGE_STEPS = 10;
 const int FLAP1_LIMIT = 90;
 const int FLAP2_LIMIT = 30;
 const unsigned long POSITION_INTERVAL_MS = 80;
+const byte LED_RED = 2;
+const byte LED_YELLOW = 3;
+const byte LED_GREEN = 12;
+const byte LCD_COLS = 16;
+const byte LCD_ROWS = 2;
 
 // Larger delay means lower speed; tune only after an unloaded direction test.
 const long START_DELAY_US = 8000;
@@ -35,8 +46,40 @@ struct Motor {
 
 Motor m1 = {{8, 9, 10, 11}, 0, 0};
 Motor m2 = {{4, 5, 6, 7}, 0, 0};
+hd44780_I2Cexp lcd;  // detects common I2C backpack address and pin mapping
+bool lcdReady = false;
 bool stopRequested = false;
 unsigned long lastPositionMs = 0;
+
+enum IndicatorState { IDLE, MOVING, OPEN, FAULT };
+
+void showState(IndicatorState state, const __FlashStringHelper *label) {
+  digitalWrite(LED_RED, state == FAULT ? HIGH : LOW);
+  digitalWrite(LED_YELLOW, (state == MOVING || state == OPEN) ? HIGH : LOW);
+  digitalWrite(LED_GREEN, state == IDLE ? HIGH : LOW);
+  if (!lcdReady) return;
+
+  // LCD writes occur only between movements, so I2C does not slow motor steps.
+  for (byte row = 0; row < LCD_ROWS; row++) {
+    lcd.setCursor(0, row);
+    for (byte col = 0; col < LCD_COLS; col++) lcd.write(' ');
+  }
+  lcd.setCursor(0, 0);
+  lcd.print(label);
+  lcd.setCursor(0, 1);
+  if (state == MOVING) {
+    lcd.print(F("MOTOR LAEUFT"));
+    return;
+  }
+  lcd.print(F("F1:"));
+  long angle1 = m1.currentStep * 360L / STEPS_PER_REV;
+  long angle2 = m2.currentStep * 360L / STEPS_PER_REV;
+  if (angle1 >= 0) lcd.print('+');
+  lcd.print(angle1);
+  lcd.print(F(" F2:"));
+  if (angle2 >= 0) lcd.print('+');
+  lcd.print(angle2);
+}
 
 long angleToSteps(int angle) {
   return (long)angle * STEPS_PER_REV / 360;
@@ -98,6 +141,16 @@ bool moveToAngle(Motor &m, int angle) {
   return moveSteps(m, angleToSteps(angle) - m.currentStep);
 }
 
+bool manualMove(Motor &m, int angle) {
+  showState(MOVING, F("MANUAL MOVE"));
+  return moveToAngle(m, angle);
+}
+
+bool manualNudge(Motor &m, long delta) {
+  showState(MOVING, F("MANUAL STEP"));
+  return moveSteps(m, delta);
+}
+
 // Interleave steps so both flaps start and finish together.
 bool moveBoth(int angle1, int angle2) {
   long d1 = angleToSteps(angle1) - m1.currentStep;
@@ -137,6 +190,9 @@ bool holdOpen() {
 
 void finishCommand(bool completed) {
   if (m2.currentStep == 0) releaseMotor(m2);
+  if (!completed) showState(FAULT, F("STOPPED"));
+  else if (atHome()) showState(IDLE, F("READY"));
+  else showState(OPEN, F("FLAP OPEN"));
   publishPosition(true);
   Serial.println(completed ? F("DONE") : F("STOPPED"));
 }
@@ -146,6 +202,7 @@ bool atHome() {
 }
 
 void reject(const __FlashStringHelper *reason) {
+  showState(FAULT, reason);
   Serial.print(F("ERROR "));
   Serial.println(reason);
   publishPosition(true);
@@ -157,9 +214,16 @@ void setup() {
     pinMode(m1.pins[i], OUTPUT);
     pinMode(m2.pins[i], OUTPUT);
   }
+  pinMode(LED_RED, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_GREEN, OUTPUT);
   applyPhase(m1);    // flap 1 keeps holding at its assumed zero
   releaseMotor(m2);  // flap 2 has no holding torque at zero
   Serial.begin(9600);
+  int lcdStatus = lcd.begin(LCD_COLS, LCD_ROWS);
+  lcdReady = (lcdStatus == 0);
+  if (!lcdReady) Serial.println(F("WARN LCD_NOT_FOUND"));
+  showState(IDLE, F("READY"));
   Serial.println(F("READY"));
   publishPosition(true);
 }
@@ -174,6 +238,7 @@ void loop() {
     return;
   }
   if (c == '!') {
+    showState(FAULT, F("STOPPED"));
     publishPosition(true);
     Serial.println(F("STOPPED"));
     return;
@@ -188,33 +253,36 @@ void loop() {
       if (!atHome()) { reject(F("NOT_HOME")); return; }
       Serial.println(F("BUSY"));
       if (c == 'P' || c == 'p') {
+        showState(MOVING, F("PAPER"));
         completed = moveBoth(90, FLAP2_ANGLE) && holdOpen() && moveBoth(0, 0);
       } else {
         int angle = (c == 'G' || c == 'g') ? 90 : -90;
+        showState(MOVING, (c == 'G' || c == 'g') ? F("GENERAL") : F("RECYCLING"));
         completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       }
       break;
-    case '1': completed = moveToAngle(m1, 90); break;
-    case '2': completed = moveToAngle(m1, -90); break;
-    case '0': completed = moveToAngle(m1, 0); break;
-    case '3': case 'C': case 'c': completed = moveToAngle(m2, FLAP2_ANGLE); break;
-    case '4': case 'D': case 'd': completed = moveToAngle(m2, 0); break;
+    case '1': completed = manualMove(m1, 90); break;
+    case '2': completed = manualMove(m1, -90); break;
+    case '0': completed = manualMove(m1, 0); break;
+    case '3': case 'C': case 'c': completed = manualMove(m2, FLAP2_ANGLE); break;
+    case '4': case 'D': case 'd': completed = manualMove(m2, 0); break;
     case 'A': case 'a':
     case 'B': case 'b': {
       int angle = (c == 'A' || c == 'a') ? 90 : -90;
+      showState(MOVING, F("MANUAL TEST"));
       completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       break;
     }
     case '+': case '-': {
       long target = m1.currentStep + (c == '+' ? NUDGE_STEPS : -NUDGE_STEPS);
       if (abs(target) > angleToSteps(FLAP1_LIMIT)) { reject(F("FLAP1_LIMIT")); return; }
-      completed = moveSteps(m1, target - m1.currentStep);
+      completed = manualNudge(m1, target - m1.currentStep);
       break;
     }
     case '>': case '<': {
       long target = m2.currentStep + (c == '>' ? NUDGE_STEPS : -NUDGE_STEPS);
       if (abs(target) > angleToSteps(FLAP2_LIMIT)) { reject(F("FLAP2_LIMIT")); return; }
-      completed = moveSteps(m2, target - m2.currentStep);
+      completed = manualNudge(m2, target - m2.currentStep);
       break;
     }
     case 'Z': case 'z': m1.currentStep = 0; break;

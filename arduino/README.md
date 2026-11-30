@@ -39,6 +39,61 @@ ein schwaches Netzteil können beide Motoren gegeneinander arbeiten lassen.
 Flap leichtgängig ausrichten und unter Last beobachten; ein stärkerer,
 passender Motor samt Treiber kann die bessere mechanische Lösung sein.
 
+## Ampel und 16×2-I²C-LCD am Uno R3
+
+Die Ampel hat laut Besitzer **gemeinsames GND und eingebaute Vorwiderstände**.
+Der neue Sketch schaltet die drei Farben mit HIGH ein:
+
+| Ampelanschluss | Uno R3 |
+| --- | --- |
+| GND | GND |
+| Rot | D2 |
+| Gelb | D3 |
+| Grün | D12 |
+
+Für das vierpolige I²C-Modul unter dem 16×2-LCD:
+
+| LCD-Modul | Uno R3 |
+| --- | --- |
+| GND | GND |
+| VCC | 5V, **nur wenn das Modul für 5 V ausgelegt ist** |
+| SDA | A4 (auch als SDA beschriftet) |
+| SCL | A5 (auch als SCL beschriftet) |
+
+Die drei Motorplatinen behalten D4–D11 und ihre **externe** 5-V-Versorgung.
+Alle GND-Leitungen müssen verbunden sein. Das LCD kann bei passender
+5-V-Nennspannung aus dem Uno-5V-Pin versorgt werden; die Motoren nicht.
+Externe Motor-5V nicht zusätzlich mit dem Uno-5V-Pin verbinden. D0/D1
+bleiben für die USB-Seriell-Verbindung frei. Ein zweiter Arduino ist für
+diese Belegung nicht erforderlich. [Uno-R3-Pinplan](https://docs.arduino.cc/static/c57a658e0f7afad334f6f73e82dfd83d/A000066-full-pinout.pdf).
+
+**Grün** bedeutet: Arduino bereit und beide *Schrittzähler* bei 0.
+**Gelb** bedeutet: Bewegung oder mindestens eine Klappe laut Zähler
+außerhalb 0. **Rot** bedeutet: Stopp oder Fehler. Die erste LCD-Zeile
+zeigt diesen Zustand bzw. den laufenden Sortierablauf; die zweite
+zeigt im Stillstand `F1` und `F2` als berechnete Winkel; während der
+Bewegung steht dort `MOTOR LAEUFT`. LCD-Schreibzugriffe finden nur
+vor oder nach Bewegungen statt, damit sie die Schrittfolge nicht
+verlangsamen. Nach einem Reset ist die angezeigte 0°-Stellung **nicht
+physisch geprüft**. Weder Ampel noch LCD zeigen derzeit eine
+Kamera-/KI-Entscheidung an.
+
+Der Sketch verwendet die Bibliothek
+[`hd44780`](https://github.com/duinoWitchery/hd44780) mit
+`hd44780_I2Cexp`. Sie erkennt übliche I²C-Backpack-Adressen und
+Pinbelegungen automatisch. Bibliothek vor dem Kompilieren installieren:
+
+```bash
+arduino-cli lib install 'hd44780@1.3.2'
+```
+
+In der Arduino IDE kann stattdessen im Library Manager nach
+`hd44780` gesucht werden. Falls das LCD beim Start nicht erkannt wird,
+sendet der Sketch `WARN LCD_NOT_FOUND` über Serial; Motoren und Ampel
+bleiben verwendbar. Bei dunklen oder leeren Zeichen auch den
+Kontrastregler am I²C-Modul prüfen. Die reale Verdrahtung und
+Anzeige wurden noch nicht getestet.
+
 ## Sketch und UI starten
 
 Die VS-Code-Erweiterung **Arduino Community Edition**

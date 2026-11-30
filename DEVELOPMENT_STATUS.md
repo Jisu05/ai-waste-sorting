@@ -1,7 +1,38 @@
 # Development status and team handoff
 
-Updated: **24 November 2026** (Europe/Rome). Start here before continuing work.
+Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
+
+## Arduino indicators and LCD — 30 November
+
+The owner confirmed a 16×2 character LCD with an I²C backpack and a
+three-color traffic-light module with common GND and built-in resistors.
+The manual Uno R3 sketch now uses red D2, yellow D3, green D12, LCD SDA A4
+and SCL A5. Motor control remains on D4–D11. The LCD is assumed to be a
+5-V-rated module; check its marking before connecting VCC to Uno 5V.
+Motor drivers retain their separate external 5-V supply and common GND.
+[Full wiring table and power notes](arduino/README.md).
+
+The sketch uses `hd44780_I2Cexp` from `hd44780` 1.3.2 to detect common
+backpack addresses/pin mappings. Green means idle with both **step
+counters** at zero; yellow means motor movement or a flap away from zero;
+red means stop or error. The LCD's first line shows hardware state or
+active manual sorting route; its second line shows estimated flap angles
+when idle or `MOTOR LAEUFT` during motion.
+LCD writes occur only outside motor stepping. The camera/AI decision path
+remains disconnected from these indicators. Hardware reset or lost steps
+can make the displayed zero/angles physically wrong.
+
+Validation: `arduino-cli compile --fqbn arduino:avr:uno
+arduino/sorter_test` passed with `hd44780` 1.3.2 (11,054 bytes flash,
+534 bytes global RAM). `arduino-cli board list` now detects an Arduino
+UNO on `/dev/cu.usbmodem1301`; this port may change after reconnecting.
+No upload or physical test was performed while wiring is in progress.
+LCD address, backlight, LED polarity, real motor timing, power stability
+and physical status indications have not been verified. Next: with
+motor drivers disconnected, upload and check amp/LCD colors and text;
+then place the flaps at physical zero, connect the drivers, and retest
+each sorting sequence under load.
 
 ## Control UI launch fix — 24 November
 
