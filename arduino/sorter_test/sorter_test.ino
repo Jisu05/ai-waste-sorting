@@ -51,11 +51,11 @@ bool lcdReady = false;
 bool stopRequested = false;
 unsigned long lastPositionMs = 0;
 
-enum IndicatorState { IDLE, MOVING, OPEN, FAULT };
+enum IndicatorState { IDLE, ANALYSIS, MOVING, OPEN, FAULT };
 
 void showState(IndicatorState state, const __FlashStringHelper *label) {
-  digitalWrite(LED_RED, state == FAULT ? HIGH : LOW);
-  digitalWrite(LED_YELLOW, (state == MOVING || state == OPEN) ? HIGH : LOW);
+  digitalWrite(LED_RED, (state == MOVING || state == OPEN || state == FAULT) ? HIGH : LOW);
+  digitalWrite(LED_YELLOW, state == ANALYSIS ? HIGH : LOW);
   digitalWrite(LED_GREEN, state == IDLE ? HIGH : LOW);
   if (!lcdReady) return;
 
@@ -247,6 +247,14 @@ void loop() {
   stopRequested = false;
   bool completed = true;
   switch (c) {
+    case 'Y': case 'y':
+    case 'I': case 'i':
+      if (!atHome()) { reject(F("NOT_HOME")); return; }
+      showState((c == 'Y' || c == 'y') ? ANALYSIS : IDLE,
+                (c == 'Y' || c == 'y') ? F("ANALYSE") : F("READY"));
+      publishPosition(true);
+      Serial.println(F("DONE"));
+      return;
     case 'P': case 'p':
     case 'G': case 'g':
     case 'R': case 'r':

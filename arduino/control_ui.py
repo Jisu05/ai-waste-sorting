@@ -21,6 +21,7 @@ class ControlWindow:
         self.busy = False
         self.steps = None
         self.error_pending = False
+        self.last_command = None
 
         self.port_name = tk.StringVar()
         self.zero_confirmed = tk.BooleanVar(value=False)
@@ -70,6 +71,13 @@ class ControlWindow:
         ):
             button = ttk.Button(sorting, text=label, command=lambda c=command: self.send(c))
             button.grid(row=0, column=col, padx=3)
+            self.motion_buttons.append(button)
+            self.sort_buttons.append(button)
+        for col, (label, command) in enumerate(
+            (("Analyse (gelb, nur Anzeige)", "Y"), ("Bereit (grün)", "I"))
+        ):
+            button = ttk.Button(sorting, text=label, command=lambda c=command: self.send(c))
+            button.grid(row=1, column=col, padx=3, pady=(6, 0), sticky="w")
             self.motion_buttons.append(button)
             self.sort_buttons.append(button)
 
@@ -135,6 +143,7 @@ class ControlWindow:
         self.ready = False
         self.busy = False
         self.steps = None
+        self.last_command = None
         self.zero_confirmed.set(False)
         self.angle1.set("—")
         self.angle2.set("—")
@@ -160,10 +169,11 @@ class ControlWindow:
             or self.steps is None or not self.zero_confirmed.get()
         ):
             return
-        if command in "PRG" and self.steps != (0, 0):
-            self.status.set("Sortierablauf: beide Flaps zuerst auf 0° fahren")
+        if command in "PRGYI" and self.steps != (0, 0):
+            self.status.set("Beide Flaps zuerst auf 0° fahren")
             return
         if self.write(command):
+            self.last_command = command
             self.busy = True
             self.error_pending = False
             self.status.set("Befehl läuft …")
@@ -195,6 +205,7 @@ class ControlWindow:
             self.busy = False
             self.steps = None
             self.error_pending = False
+            self.last_command = None
             self.zero_confirmed.set(False)
             self.angle1.set("—")
             self.angle2.set("—")
@@ -217,10 +228,12 @@ class ControlWindow:
         elif line == "DONE":
             self.busy = False
             if not self.error_pending:
-                self.status.set("Bereit")
+                self.status.set("Analyse (nur Anzeige)" if self.last_command == "Y" else "Bereit")
             self.error_pending = False
+            self.last_command = None
         elif line == "STOPPED":
             self.busy = False
+            self.last_command = None
             self.status.set("Gestoppt; Position der Flaps prüfen")
         self.update_controls()
 
@@ -254,6 +267,7 @@ class ControlWindow:
         self.ready = False
         self.busy = False
         self.steps = None
+        self.last_command = None
         self.zero_confirmed.set(False)
         self.buffer = b""
         self.angle1.set("—")

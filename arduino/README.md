@@ -28,6 +28,18 @@ Das vorhandene 2-A-Netzteil ist ein sinnvoller Ausgangspunkt, sofern seine
 dem USB-Anschluss speisen. Die Ausgänge der beiden Treiberplatinen **nicht**
 zusammenschalten und den fünfpoligen Motorstecker **nicht umdrehen**.
 
+Die Farbe der ULN2003-Platine sagt nichts über die Motorleistung aus. Für
+einen Vergleich der grünen und beigen Platine sind die Chip-Aufschriften und
+die Beschriftung beider Motoren nötig. Ein geregeltes **5-V-/2-A-Netzteil**
+reicht für drei typische 5-V-28BYJ-48 als Ausgangspunkt; falls ein neues
+Netzteil gekauft wird, bietet ein geregeltes **5-V-/3-A-Netzteil** Reserve,
+zum Beispiel ein [Mean Well GST18E05-P1J](https://www.meanwell.com/Upload/PDF/GST18E/GST18E-SPEC.PDF)
+mit passender Buchse/Adapter und
+korrekter Polarität. **Nicht 9 V oder 12 V an die 5-V-Motoren legen.** Die
+Spannung an den Treiberplatinen während einer Bewegung messen. Bleibt sie
+nahe 5 V, bringt mehr Stromreserve allein keine zusätzliche Motorkraft;
+dann Leichtgängigkeit, Ausrichtung und tatsächliche Motordaten prüfen.
+
 Die vertauschte IN-Reihenfolge kehrt die elektrische Schrittrichtung des
 zweiten Motors um. Ob die Flap dadurch tatsächlich von beiden Seiten in
 dieselbe Richtung bewegt wird, hängt von der Montage ab: **beide Wellen
@@ -68,15 +80,19 @@ bleiben für die USB-Seriell-Verbindung frei. Ein zweiter Arduino ist für
 diese Belegung nicht erforderlich. [Uno-R3-Pinplan](https://docs.arduino.cc/static/c57a658e0f7afad334f6f73e82dfd83d/A000066-full-pinout.pdf).
 
 **Grün** bedeutet: Arduino bereit und beide *Schrittzähler* bei 0.
-**Gelb** bedeutet: Bewegung oder mindestens eine Klappe laut Zähler
-außerhalb 0. **Rot** bedeutet: Stopp oder Fehler. Die erste LCD-Zeile
+**Gelb** bedeutet: Analyseanzeige, manuell mit dem UI-Button oder dem
+seriellen Befehl `Y` aktiviert. `I` setzt die Anzeige wieder auf bereit;
+beide Befehle erfordern Schrittzähler 0/0. **Rot** bedeutet: Klappe bewegt
+sich oder steht laut Schrittzähler außerhalb der Grundstellung, Stopp oder
+Fehler. Nach erfolgreicher Rückfahrt auf 0/0 wird die Anzeige wieder grün.
+Die erste LCD-Zeile
 zeigt diesen Zustand bzw. den laufenden Sortierablauf; die zweite
 zeigt im Stillstand `F1` und `F2` als berechnete Winkel; während der
 Bewegung steht dort `MOTOR LAEUFT`. LCD-Schreibzugriffe finden nur
 vor oder nach Bewegungen statt, damit sie die Schrittfolge nicht
 verlangsamen. Nach einem Reset ist die angezeigte 0°-Stellung **nicht
-physisch geprüft**. Weder Ampel noch LCD zeigen derzeit eine
-Kamera-/KI-Entscheidung an.
+physisch geprüft**. Die gelbe Analyseanzeige startet keine Kamera/KI und
+reagiert derzeit nicht automatisch auf deren Ergebnisse.
 
 Der Sketch verwendet die Bibliothek
 [`hd44780`](https://github.com/duinoWitchery/hd44780) mit
@@ -104,13 +120,16 @@ arduino-cli compile --fqbn arduino:avr:uno --upload --verify \
   --port /dev/cu.usbmodem1301 arduino/indicator_test
 ```
 
-Das LCD soll `LCD/AMPEL TEST` und nacheinander `ROT D2`,
-`GELB D3`, `GRUEN D12` zeigen; jeweils nur die gleichnamige LED
+Das LCD soll `LCD/AMPEL TEST` und nacheinander `GRUEN BEREIT`,
+`GELB ANALYSE`, `ROT WARTEN` zeigen; jeweils nur die gleichnamige LED
 leuchtet zwei Sekunden lang. Im Serial Monitor bei **9600 Baud**
 erscheinen `LCD_OK I2C=0x..` und `PHASE ...`. Am 30. November 2026
-meldete der angeschlossene Uno `LCD_OK I2C=0x27` und alle drei Phasen.
-Der Besitzer bestätigte danach, dass die LCD-Zeichen und alle drei
-Farben sichtbar sind. Grün und Gelb wirken deutlich dunkler als Rot.
+meldete der angeschlossene Uno nach verifiziertem Upload
+`LCD_OK I2C=0x27` und `PHASE GRUEN BEREIT`, `PHASE GELB ANALYSE`,
+`PHASE ROT WARTEN`. Der Besitzer hat die neuen Texte noch nicht visuell
+bestätigt. Bei der vorherigen Testversion bestätigte er, dass LCD und alle drei
+Farben sichtbar sind. Nach erneuter Beobachtung wirken Grün und Rot
+gleich hell, Gelb dunkler.
 Der Test schaltet jeden Ausgang mit `digitalWrite(HIGH)` voll ein und
 verwendet kein PWM. Eine mögliche Ursache sind unterschiedliche
 LED-Flussspannungen oder Widerstandswerte auf dem Modul; ohne Messung
@@ -121,6 +140,14 @@ Bleibt dieselbe **Farbe** dunkel, liegt es am Modul/LED-Zweig;
 wandert die Schwäche mit dem **Pin/Kabel**, dort weiter prüfen.
 Die eingebauten Vorwiderstände nicht blind überbrücken und keine
 höhere Spannung an die Uno-Ausgänge legen.
+Eine [Kopie der Produktbeschreibung](https://www.netzshopping.de/p/B09MSYQ43G?channel=microsoft-css)
+des vom Besitzer verlinkten Youmile-Moduls nennt für Grün **25 mA**;
+dieser Wert ist hier nicht gemessen. [Arduino](https://store.arduino.cc/products/arduino-uno-rev3)
+gibt für den Uno R3 **20 mA pro I/O-Pin** an. Vor
+Dauerbetrieb den tatsächlichen Strom des grünen Zweigs prüfen oder
+einen zusätzlichen Vorwiderstand (z. B. 100 Ω in der grünen Signalleitung)
+einsetzen. Das kann Grün etwas dunkler machen; falls Helligkeit wichtig ist,
+den LED-Zweig über einen geeigneten Transistor statt direkt über D12 treiben.
 
 Solange dieser Test-Sketch auf dem Uno läuft, funktioniert
 `control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
@@ -177,6 +204,11 @@ wiederhergestellt werden:
    neu starten. Nach `READY` und `POS` die echte 0°-Startlage prüfen und
    das Kontrollkästchen bestätigen; dann werden die Bewegungsbuttons aktiv.
 
+`Analyse (gelb, nur Anzeige)` und `Bereit (grün)` schalten den angezeigten
+Zustand um, ohne einen Motor oder die Kamera zu starten. Beide Buttons
+erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
+Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
+
 `Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
 (anfangs +30°), wartet eine Sekunde und fährt beide zurück. `General` bewegt
 nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
@@ -196,7 +228,8 @@ sind Referenzschalter oder Winkelsensoren nötig. Der Sketch hat keine
 mechanischen Endschalter; die Softwaregrenzen von ±90° bzw. ±30° beziehen
 sich nur auf den angenommenen Nullpunkt.
 
-Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `1/2/0` = Flap 1 direkt,
+Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
+`I` = Bereitanzeige, `1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet

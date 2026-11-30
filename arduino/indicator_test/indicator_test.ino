@@ -16,14 +16,14 @@ hd44780_I2Cexp lcd;
 bool lcdReady = false;
 
 void setPhase(byte phase) {
-  digitalWrite(LED_RED, phase == 0 ? HIGH : LOW);
+  digitalWrite(LED_RED, phase == 2 ? HIGH : LOW);
   digitalWrite(LED_YELLOW, phase == 1 ? HIGH : LOW);
-  digitalWrite(LED_GREEN, phase == 2 ? HIGH : LOW);
+  digitalWrite(LED_GREEN, phase == 0 ? HIGH : LOW);
 
   const __FlashStringHelper *name;
-  if (phase == 0) name = F("ROT D2");
-  else if (phase == 1) name = F("GELB D3");
-  else name = F("GRUEN D12");
+  if (phase == 0) name = F("GRUEN BEREIT");
+  else if (phase == 1) name = F("GELB ANALYSE");
+  else name = F("ROT WARTEN");
 
   Serial.print(F("PHASE "));
   Serial.println(name);

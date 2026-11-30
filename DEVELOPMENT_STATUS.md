@@ -3,6 +3,50 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Agreed indicator states and power guidance — 30 November
+
+The owner chose all three traffic-light colors: green = ready to sort,
+yellow = analysis, red = waiting while sorting/flaps return or fault. The
+manual Uno sketch and Tk UI now follow this mapping. Serial `Y` displays
+yellow `ANALYSE` and `I` restores green `READY`; both require both step
+counters at 0. The UI exposes both as display-only buttons. Sorting and
+manual motor movement show red until step counters return to 0; stop,
+limit and command errors also show red. The camera/AI path does not send
+analysis commands, so yellow is currently manual only. No physical home
+sensor exists: green means the counted position is zero, not a measured
+closed flap.
+
+The owner supplied a product link for the traffic-light module, not motor
+driver photos. Green versus beige driver-board power remains unknown;
+compare chip labels and motor markings before making a claim. For three
+typical 5-V 28BYJ-48 motors, the existing regulated 5-V/2-A supply is a
+starting point if it holds near 5 V at the drivers during movement. A
+regulated 5-V/3-A supply offers margin if replacing it; higher voltage is
+not appropriate for 5-V motors. An example is Mean Well GST18E05-P1J,
+subject to connector and polarity check. A stable 5 V with continued
+stalling points to load, binding, synchronization or motor selection.
+
+Validation: `arduino-cli compile --fqbn arduino:avr:uno arduino/sorter_test`
+passed (11,134 bytes flash, 534 bytes global RAM). Python bytecode
+compilation, offscreen Tk window construction (`UI_OK 5`), mocked UI
+`Y`/`I` serial-command/status handling (`UI_PROTOCOL_OK`) and
+`git diff --check` passed. The revised indicator-only sketch compiled
+(7,694 bytes flash, 496 bytes global RAM), was uploaded to the detected
+Uno on `/dev/cu.usbmodem1301` with verification, and read back over
+Serial: `LCD_OK I2C=0x27`, then `PHASE GRUEN BEREIT`,
+`PHASE GELB ANALYSE`, `PHASE ROT WARTEN`. The owner has not yet visually
+checked these new LCD labels. Main sorter sketch not uploaded or tested
+with the motors. The revised indicator-only sketch is on the Uno.
+Next: with the drivers disconnected upload the main sorter sketch,
+power down and position the flaps at physical zero
+before connecting drivers; measure driver supply voltage under motion and
+test both flap-2 shafts separately before coupling.
+The supplied product link is for the Youmile traffic-light module, not
+the two motor driver boards. A secondary copy of its listing states
+25 mA for green, versus Arduino's 20 mA per I/O pin; current is unmeasured.
+Before sustained use, measure it or add series resistance to the green
+signal, accepting a possible brightness reduction.
+
 ## Indicator-only hardware test — 30 November
 
 Created `arduino/indicator_test/indicator_test.ino` to exercise only the
@@ -15,14 +59,17 @@ Arduino UNO at `/dev/cu.usbmodem1301` using Arduino CLI with upload
 verification, and read back Serial at 9600 baud. The board reported
 `LCD_OK I2C=0x27` and all three expected phase messages. This verifies
 the installed program and successful I²C LCD initialization. The owner
-confirmed the expected LCD text and all three colors are visible, but
-green and yellow appear much dimmer than red. The code uses OUTPUT/HIGH
+confirmed the expected LCD text and all three colors are visible. An
+initial observation was that green and yellow appeared dim; the later
+observation was that green and red are equally bright, with yellow dimmer.
+The code uses OUTPUT/HIGH
 for each LED with no PWM; differential LED forward voltage, built-in
 resistor values, wiring or a weak channel remain unmeasured possibilities.
 Next: with power off, swap one dim signal wire with red and repeat to
 see whether dimness follows the LED branch or Arduino pin/cable; if
-available, record module model and resistor markings. The test sketch
-remains on the Uno; the manual motor UI will not work until
+available, record module model and resistor markings. The earlier test
+sketch was replaced by the revised test described above; the manual motor
+UI will not work until
 `sorter_test/sorter_test.ino` is uploaded again.
 [Test and restore instructions](arduino/README.md).
 
@@ -37,9 +84,8 @@ Motor drivers retain their separate external 5-V supply and common GND.
 [Full wiring table and power notes](arduino/README.md).
 
 The sketch uses `hd44780_I2Cexp` from `hd44780` 1.3.2 to detect common
-backpack addresses/pin mappings. Green means idle with both **step
-counters** at zero; yellow means motor movement or a flap away from zero;
-red means stop or error. The LCD's first line shows hardware state or
+backpack addresses/pin mappings. The current mapping is documented above;
+this section's original validation predates that change. The LCD's first line shows hardware state or
 active manual sorting route; its second line shows estimated flap angles
 when idle or `MOTOR LAEUFT` during motion.
 LCD writes occur only outside motor stepping. The camera/AI decision path
