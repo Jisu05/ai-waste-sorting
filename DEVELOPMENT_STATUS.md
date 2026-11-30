@@ -47,6 +47,36 @@ the two motor driver boards. A secondary copy of its listing states
 Before sustained use, measure it or add series resistance to the green
 signal, accepting a possible brightness reduction.
 
+## Windows 11 + Logitech C920e camera check — 30 November
+
+A second machine (Windows 11 laptop, Python 3.12.10) now runs the prototype
+with a **Logitech C920e**. Windows lists it as `HD Pro Webcam C920`. Fresh
+`.venv` installed from `requirements.txt` (OpenCV 4.14.0, Ultralytics
+8.4.222); all six decision tests pass. No model weights exist on this machine
+yet (`weights/` absent), so only camera-only mode was run.
+
+Headless probes (30–60 frames, 1280×720 requested) on this laptop:
+
+| Index | Device (identified from sample frames/controls) | Notes |
+|---|---|---|
+| 0 | Built-in LG laptop camera | ~30 FPS |
+| 1 | Virtual/placeholder camera (shows an "unavailable" image) | do not use |
+| 2 | **C920e** | MSMF/`CAP_ANY`: opened after **~91 s**, then ~30 FPS. DSHOW: ~5 s open but YUY2 at 10 FPS (5 FPS at 1080p). DSHOW with MJPG passed **as open parameters**: ~1.6 s open, MJPG, measured 30 FPS |
+
+Setting `CAP_PROP_FOURCC` after opening did not take effect (stayed YUY2).
+`waste_sorter/__main__.py` now tries DirectShow + MJPG open parameters on
+Windows only, falls back to the previous backend if that fails, and prints the
+backend name. macOS behaviour is unchanged. Verified by running
+`.venv\Scripts\python.exe -m waste_sorter --camera 2` for 20 s: opened via
+DSHOW at 1280×720 with no read failure (DSHOW reports FPS as 0.0; measured
+30 FPS in the probe). Indices can change after reconnecting.
+
+Not yet done on the C920e: autofocus/exposure locking (DSHOW accepted
+`AUTOFOCUS=0`/`FOCUS=20` writes, but read back AF=2.0, so the lock is
+unverified), mounting/tray/lighting, empty-tray `B` calibration stability,
+recognition with a model, or any accuracy measurement. Windows commands use
+`.venv\Scripts\python.exe` instead of `.venv/bin/python`.
+
 ## Indicator-only hardware test — 30 November
 
 Created `arduino/indicator_test/indicator_test.ino` to exercise only the

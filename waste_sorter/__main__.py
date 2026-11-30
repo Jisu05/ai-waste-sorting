@@ -32,13 +32,28 @@ def main():
         model = YOLO(str(args.weights))
         if model.task != 'detect':
             parser.error('Use a detection checkpoint, not a whole-image classifier')
-    backend = cv2.CAP_AVFOUNDATION if sys.platform == 'darwin' else cv2.CAP_ANY
-    cap = cv2.VideoCapture(args.camera, backend)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    cap = None
+    if sys.platform == 'win32':
+        # Measured with a C920e on Windows 11: the default (MSMF) backend took ~90 s
+        # to open; DirectShow with MJPG passed at open time opened in ~2 s at 30 FPS.
+        # Setting FOURCC after opening left YUY2 at 10 FPS, so pass it as open params.
+        cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW, [
+            cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'),
+            cv2.CAP_PROP_FRAME_WIDTH, 1280, cv2.CAP_PROP_FRAME_HEIGHT, 720,
+            cv2.CAP_PROP_FPS, 30])
+        if not cap.isOpened():
+            cap.release()
+            cap = None
+    if cap is None:
+        backend = cv2.CAP_AVFOUNDATION if sys.platform == 'darwin' else cv2.CAP_ANY
+        cap = cv2.VideoCapture(args.camera, backend)
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     if not cap.isOpened():
-        raise SystemExit('Camera unavailable. Try --camera 1 or 2 and allow camera access in macOS settings.')
-    print('Camera opened:', int(cap.get(3)), 'x', int(cap.get(4)), 'FPS:', cap.get(5), flush=True)
+        raise SystemExit('Camera unavailable. Try another --camera index and allow camera access '
+                         'in the OS privacy settings.')
+    print('Camera opened:', int(cap.get(3)), 'x', int(cap.get(4)), 'FPS:', cap.get(5),
+          'backend:', cap.getBackendName(), flush=True)
     print('B: calibrate EMPTY tray; S: save image; Q: quit. Commands are demo events only.', flush=True)
     gate = Gate(cfg)
     background = previous = None
