@@ -3,6 +3,26 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Private model handoff — 30 November
+
+The owner chose a **private file transfer**, not a public GitHub upload.
+Prepared `weights/handoff/small_portions_model_2026-11-30.zip` on the
+training Mac (4,854,228 bytes). It contains the latest **experimental**
+checkpoint at `weights/small_portions_yolo26n.pt` and `MODEL_HANDOFF.md`.
+The checkpoint SHA-256 is
+`0a2390613b71599830902459077ee129db3496b53814164c0f1975070a8ffce8`,
+matching `docs/small_portions_metrics.json`. Archive integrity (`unzip -t`)
+and the embedded model hash were checked. Git ignores the archive and
+checkpoint; neither was committed, pushed, or uploaded as a public
+release. The live default model and camera software are unchanged.
+
+Transfer the archive by AirDrop or an agreed private file link. The
+teammate clones the repo, unzips it at repo root, verifies the hash, and
+uses the matching `config/small_portions_demo.json` only for supervised
+inspection. [Exact handoff commands](docs/model_transfer.md). The model
+has low recorded recognition quality and is not validated for sorting;
+recognition metrics must not be presented as sorting accuracy.
+
 ## Four-driver Arduino test configuration — 30 November
 
 The owner confirmed the target hardware: **two 5-V 28BYJ-48 motors per
@@ -255,7 +275,10 @@ On the original training machine:
 - `runs/waste_training/small_portions/`: model checkpoints, configuration, curves and epoch CSV.
 - `runs/small_portions_review/samples.jpg`: inspected contact sheet.
 
-A teammate can obtain the experimental checkpoint from the training-machine owner through an agreed transfer, or reproduce training. Image-specific source rights are incomplete; excluded images and source provenance are recorded. Do not publish the image collection.
+A teammate can obtain the experimental checkpoint from the training-machine
+owner through the [private handoff archive and instructions](docs/model_transfer.md),
+or reproduce training. Image-specific source rights are incomplete; excluded
+images and source provenance are recorded. Do not publish the image collection.
 
 Fresh setup, from the repository root:
 

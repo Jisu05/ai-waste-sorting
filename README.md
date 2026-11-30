@@ -44,6 +44,10 @@ Use an existing trusted local Ultralytics detection checkpoint:
 
 No weights or datasets are automatically downloaded. A generic COCO YOLO checkpoint detects some everyday objects, but lacks waste classes such as cardboard and cannot establish Korean recyclability. It is only a demonstration baseline. A trained waste detector and reviewed site rules are still required. CPU is the default; `--device mps` is an optional locally tested alternative.
 
+For a teammate's supervised test with the latest experimental checkpoint,
+use the [private model handoff instructions](docs/model_transfer.md).
+The checkpoint is not included in Git or a public release.
+
 `config/demo.json` has no approved disposal mappings (`site_verified: false`, empty `rules`). Identified objects without a reliable disposal mapping produce `UNSURE/general` in a complete stable scene, not a fabricated confident material classification. The demo policy must not be connected to actuators. Configure exact model class names as keys in `rules` only after reviewing material, preparation and site requirements; `site_verified` is an operator declaration, not automatic legal verification. Visual condition/preparation inference and product lookup are not implemented.
 
 ## Decision behavior
