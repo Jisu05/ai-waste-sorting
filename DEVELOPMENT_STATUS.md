@@ -3,6 +3,46 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Four-driver Arduino test configuration — 30 November
+
+The owner confirmed the target hardware: **two 5-V 28BYJ-48 motors per
+flap, each with its own ULN2003 board**, for four motors and four drivers.
+The active Arduino main test sketch is `arduino/sorter_test/sorter_test.ino`;
+its traffic light and 16×2 I²C LCD were already integrated before this
+request. The sketch emits one step sequence per flap on D8–D11 (flap 1)
+and D4–D7 (flap 2). Each pair of drivers shares these input signals,
+with driver B's IN1–IN4 order reversed for opposite electrical rotation.
+Updated the sketch comments and manual for this four-driver configuration,
+and added [complete Uno pin and power map](arduino/PINOUT.md). The map also
+reserves A0 for a future flap-1 home switch and A1 for optional flap-2
+home sensing; **the current sketch does not read those pins**. The
+camera software remains separate and has not been changed.
+
+Validation: `arduino-cli compile --fqbn arduino:avr:uno --upload
+--verify --port /dev/cu.usbmodem1301 arduino/sorter_test` succeeded
+(11,156 bytes flash, 534 bytes RAM). The owner confirmed that all four
+motor drivers were disconnected before upload and that the LCD is
+currently disconnected. Serial readback after Uno reset was
+`WARN LCD_NOT_FOUND -4`, `READY`, `POS 0 0`; display-only `Y` and `I`
+each returned `POS 0 0` and `DONE`. The same missing-device error was
+observed with the indicator-only sketch before the owner clarified
+that the LCD was unplugged. The main sketch is now on the Uno. Its
+LCD output with the display reconnected, physical LED state and all
+four-motor motion remain untested. `git diff --check` passed; the local
+ignored `.vscode/arduino.json` now selects the active sketch for VS Code.
+The initial LED brightness test was accepted:
+yellow remained dimmer after swapping the red/yellow signal pins, so
+restore R to D2 and Y to D3 before the main test.
+
+Next: with all power off, reconnect LCD (VCC 5 V, GND, SDA A4, SCL A5)
+and restore Ampel R to D2 and Y to D3. Restart the Uno and check that
+the LCD shows `READY`/angles without a warning; then power down and set
+both flaps to physical 0°; test each motor shaft uncoupled with small
+steps and verify the two shafts of each flap assist rather than fight;
+measure 5 V at all four drivers during movement; only then couple the
+shafts and test full sorting routes. Mount and calibrate a switch at
+horizontal before treating green as a verified home indication.
+
 ## Agreed indicator states and power guidance — 30 November
 
 The owner chose all three traffic-light colors: green = ready to sort,
@@ -18,8 +58,8 @@ closed flap.
 
 The owner supplied a product link for the traffic-light module, not motor
 driver photos. Green versus beige driver-board power remains unknown;
-compare chip labels and motor markings before making a claim. For three
-typical 5-V 28BYJ-48 motors, the existing regulated 5-V/2-A supply is a
+compare chip labels and motor markings before making a claim. For the
+current four typical 5-V 28BYJ-48 motors, the existing regulated 5-V/2-A supply is a
 starting point if it holds near 5 V at the drivers during movement. A
 regulated 5-V/3-A supply offers margin if replacing it; higher voltage is
 not appropriate for 5-V motors. An example is Mean Well GST18E05-P1J,
@@ -35,12 +75,10 @@ compilation, offscreen Tk window construction (`UI_OK 5`), mocked UI
 Uno on `/dev/cu.usbmodem1301` with verification, and read back over
 Serial: `LCD_OK I2C=0x27`, then `PHASE GRUEN BEREIT`,
 `PHASE GELB ANALYSE`, `PHASE ROT WARTEN`. The owner has not yet visually
-checked these new LCD labels. Main sorter sketch not uploaded or tested
-with the motors. The revised indicator-only sketch is on the Uno.
-Next: with the drivers disconnected upload the main sorter sketch,
-power down and position the flaps at physical zero
-before connecting drivers; measure driver supply voltage under motion and
-test both flap-2 shafts separately before coupling.
+checked these new LCD labels. At this stage, the indicator-only sketch
+was still on the Uno; the later main-sketch upload is recorded above.
+No motor movement has been tested. Measure driver supply voltage under
+motion and test both shafts of each flap separately before coupling.
 The supplied product link is for the Youmile traffic-light module, not
 the two motor driver boards. A secondary copy of its listing states
 25 mA for green, versus Arduino's 20 mA per I/O pin; current is unmeasured.
@@ -65,12 +103,9 @@ observation was that green and red are equally bright, with yellow dimmer.
 The code uses OUTPUT/HIGH
 for each LED with no PWM; differential LED forward voltage, built-in
 resistor values, wiring or a weak channel remain unmeasured possibilities.
-Next: with power off, swap one dim signal wire with red and repeat to
-see whether dimness follows the LED branch or Arduino pin/cable; if
-available, record module model and resistor markings. The earlier test
-sketch was replaced by the revised test described above; the manual motor
-UI will not work until
-`sorter_test/sorter_test.ino` is uploaded again.
+The later red/yellow pin-swap test found yellow still dimmer; the owner
+accepted the difference. Restore the original pin wiring before sorting.
+The main sketch has since replaced the indicator-only test on the Uno.
 [Test and restore instructions](arduino/README.md).
 
 ## Arduino indicators and LCD — 30 November
@@ -96,14 +131,13 @@ Validation: `arduino-cli compile --fqbn arduino:avr:uno
 arduino/sorter_test` passed with `hd44780` 1.3.2 (11,054 bytes flash,
 534 bytes global RAM). `arduino-cli board list` now detects an Arduino
 UNO on `/dev/cu.usbmodem1301`; this port may change after reconnecting.
-The main sorter sketch has not been uploaded; the separate indicator-only
-test above has been uploaded and read back over Serial.
+At the time of this validation the main sorter sketch had not yet been
+uploaded; the current upload and Serial result are recorded above.
 Real motor timing, power stability with the motor supply connected and
 the main sketch's physical status indications have not been verified.
-Next: resolve or accept the lamp's brightness difference, then upload
-the main sorter sketch with drivers disconnected. Power off, place the
-flaps at physical zero, connect the drivers, power on and retest each
-sorting sequence under load.
+The brightness difference has since been accepted and the main sketch
+uploaded with drivers disconnected. Follow the current four-driver test
+sequence above before moving any flap under load.
 
 ## Control UI launch fix — 24 November
 

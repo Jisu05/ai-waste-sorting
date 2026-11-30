@@ -1,37 +1,35 @@
 # Manueller Arduino-Test für die Sortierklappen
 
-Der neue, direkt in der Arduino IDE öffnende Sketch liegt in
+Der aktive, direkt in der Arduino IDE öffnende Arduino-Sketch liegt in
 `sorter_test/sorter_test.ino`. Die beiden älteren Dateien im Ordner `arduino/`
 bleiben als unveränderte Versuchsstände erhalten. Dieser Test hat **keine
 Verbindung zur Kamera oder KI-Entscheidung**; die Buttons betätigen die Klappen
-unmittelbar.
+unmittelbar. Die vollständige [Pinbelegung für vier Motoren, Ampel und
+LCD](PINOUT.md) ist als eigene Übersicht dokumentiert.
 
-## Zwei Motoren an Flap 2
+## Je zwei Motoren an beiden Flaps
 
 Die Beschreibung gilt für die vorhandenen **5-V-28BYJ-48-Motoren mit
 ULN2003-Treiberplatinen**. Jeder Motor braucht eine eigene Platine und steckt
 mit seinem unveränderten fünfpoligen Motorstecker in **seiner** Platine. Nur
-die vier **IN-Eingänge** der beiden Flap-2-Platinen teilen sich Arduino-Pins:
+die vier **IN-Eingänge** der beiden Platinen einer Klappe teilen sich
+Arduino-Pins. Flap 1 verwendet D8–D11, Flap 2 D4–D7. Bei der gegenüberliegenden
+Platine ist die Reihenfolge jeweils umgekehrt; die genaue Zuordnung steht
+in [PINOUT.md](PINOUT.md).
 
-| Arduino | Flap 2: bisherige Platine | Flap 2: neue Platine |
-| --- | --- | --- |
-| D4 | IN1 | IN4 |
-| D5 | IN2 | IN3 |
-| D6 | IN3 | IN2 |
-| D7 | IN4 | IN1 |
-
-Flap 1 bleibt IN1→D8, IN2→D9, IN3→D10, IN4→D11. Alle drei Treiberplatinen
-bekommen +5 V und GND aus einem **externen, ausreichend belastbaren
+Alle vier Treiberplatinen bekommen +5 V und GND aus einem **externen,
+ausreichend belastbaren
 5-V-Netzteil**; das Netzteil-GND wird zusätzlich mit Arduino-GND verbunden.
 Das vorhandene 2-A-Netzteil ist ein sinnvoller Ausgangspunkt, sofern seine
 5 V unter Last stabil bleiben. Die Motoren nicht aus Arduino-I/O-Pins oder
-dem USB-Anschluss speisen. Die Ausgänge der beiden Treiberplatinen **nicht**
+dem USB-Anschluss speisen. Die Ausgänge der Treiberplatinen **nicht**
 zusammenschalten und den fünfpoligen Motorstecker **nicht umdrehen**.
 
 Die Farbe der ULN2003-Platine sagt nichts über die Motorleistung aus. Für
 einen Vergleich der grünen und beigen Platine sind die Chip-Aufschriften und
-die Beschriftung beider Motoren nötig. Ein geregeltes **5-V-/2-A-Netzteil**
-reicht für drei typische 5-V-28BYJ-48 als Ausgangspunkt; falls ein neues
+die Beschriftung der Motoren nötig. Das vorhandene geregelte
+**5-V-/2-A-Netzteil** kann für vier typische 5-V-28BYJ-48 ausreichen,
+sofern die Spannung bei gleichzeitiger Bewegung stabil bleibt; falls ein neues
 Netzteil gekauft wird, bietet ein geregeltes **5-V-/3-A-Netzteil** Reserve,
 zum Beispiel ein [Mean Well GST18E05-P1J](https://www.meanwell.com/Upload/PDF/GST18E/GST18E-SPEC.PDF)
 mit passender Buchse/Adapter und
@@ -41,13 +39,14 @@ nahe 5 V, bringt mehr Stromreserve allein keine zusätzliche Motorkraft;
 dann Leichtgängigkeit, Ausrichtung und tatsächliche Motordaten prüfen.
 
 Die vertauschte IN-Reihenfolge kehrt die elektrische Schrittrichtung des
-zweiten Motors um. Ob die Flap dadurch tatsächlich von beiden Seiten in
-dieselbe Richtung bewegt wird, hängt von der Montage ab: **beide Wellen
-zuerst ohne mechanische Kopplung mit kleinen Schritten testen**. Falls die
-Richtung falsch ist, den neuen Treiber IN1→D4, IN2→D5, IN3→D6, IN4→D7
-anschließen. Bei gemeinsam genutzten Pins sind die beiden Flap-2-Motoren
-nicht unabhängig korrigierbar. Verspannung, ungleiche Getriebestellung oder
-ein schwaches Netzteil können beide Motoren gegeneinander arbeiten lassen.
+zweiten Motors **jeder** Klappe um. Ob die Flap dadurch tatsächlich von beiden
+Seiten in dieselbe Richtung bewegt wird, hängt von der Montage ab: **beide
+Wellen jeder Klappe zuerst ohne mechanische Kopplung mit kleinen Schritten
+testen**. Falls die Richtung falsch ist, die Eingänge von Treiber B wie
+Treiber A anschließen. Bei gemeinsam genutzten Pins sind die beiden Motoren
+einer Klappe nicht unabhängig korrigierbar. Verspannung, ungleiche
+Getriebestellung oder ein schwaches Netzteil können beide Motoren
+gegeneinander arbeiten lassen.
 Flap leichtgängig ausrichten und unter Last beobachten; ein stärkerer,
 passender Motor samt Treiber kann die bessere mechanische Lösung sein.
 
@@ -72,7 +71,7 @@ Für das vierpolige I²C-Modul unter dem 16×2-LCD:
 | SDA | A4 (auch als SDA beschriftet) |
 | SCL | A5 (auch als SCL beschriftet) |
 
-Die drei Motorplatinen behalten D4–D11 und ihre **externe** 5-V-Versorgung.
+Die vier Motorplatinen behalten D4–D11 und ihre **externe** 5-V-Versorgung.
 Alle GND-Leitungen müssen verbunden sein. Das LCD kann bei passender
 5-V-Nennspannung aus dem Uno-5V-Pin versorgt werden; die Motoren nicht.
 Externe Motor-5V nicht zusätzlich mit dem Uno-5V-Pin verbinden. D0/D1
@@ -105,8 +104,12 @@ arduino-cli lib install 'hd44780@1.3.2'
 
 In der Arduino IDE kann stattdessen im Library Manager nach
 `hd44780` gesucht werden. Falls das LCD beim Start nicht erkannt wird,
-sendet der Sketch `WARN LCD_NOT_FOUND` über Serial; Motoren und Ampel
-bleiben verwendbar. Bei dunklen oder leeren Zeichen auch den
+sendet der Sketch `WARN LCD_NOT_FOUND <Fehlercode>` über Serial; Motoren
+und Ampel bleiben verwendbar. `-4` bedeutet, dass kein I²C-Gerät
+gefunden wurde. Beim Haupt-Sketch-Upload am 30. November war das LCD
+laut Besitzer abgesteckt; diese Meldung ist deshalb erwartet. LCD nur
+bei ausgeschalteter Versorgung wieder anschließen und den Uno neu
+starten. Bei dunklen oder leeren Zeichen auch den
 Kontrastregler am I²C-Modul prüfen.
 
 ### Reiner LCD-/Ampeltest ohne Motorsteuerung
@@ -149,10 +152,12 @@ einen zusätzlichen Vorwiderstand (z. B. 100 Ω in der grünen Signalleitung)
 einsetzen. Das kann Grün etwas dunkler machen; falls Helligkeit wichtig ist,
 den LED-Zweig über einen geeigneten Transistor statt direkt über D12 treiben.
 
-Solange dieser Test-Sketch auf dem Uno läuft, funktioniert
+Wenn dieser reine Test-Sketch auf dem Uno läuft, funktioniert
 `control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
 Motorbetrieb bei noch abgesteckten Treibern wieder
-`sorter_test/sorter_test.ino` hochladen. Danach USB und Motorversorgung
+`sorter_test/sorter_test.ino` hochladen. Der Haupt-Sketch wurde am
+30. November 2026 bereits bei abgesteckten Treibern hochgeladen und
+verifiziert. Danach USB und Motorversorgung
 ausschalten, die Klappen physisch auf 0° stellen und erst dann die
 Treiber verbinden. Strom anschließend wieder einschalten.
 

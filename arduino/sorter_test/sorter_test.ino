@@ -1,10 +1,12 @@
 // Manual sorting-bin hardware test. No camera/AI connection.
-// Each 28BYJ-48 motor needs its own ULN2003 driver and an external 5 V supply.
-// Flap 1: IN1..IN4 -> D8,D9,D10,D11.
-// Flap 2, first driver:  IN1..IN4 -> D4,D5,D6,D7.
-// Flap 2, second driver: IN1..IN4 -> D7,D6,D5,D4 (opposite rotation).
-// Share supply ground with Arduino GND. Never join motor output pins.
-// Check both shafts' directions before connecting them mechanically.
+// Four 5 V 28BYJ-48 motors: each has its own ULN2003 driver and motor plug.
+// Flap 1, driver A: IN1..IN4 -> D8,D9,D10,D11.
+// Flap 1, driver B: IN1..IN4 -> D11,D10,D9,D8 (opposite shaft rotation).
+// Flap 2, driver A: IN1..IN4 -> D4,D5,D6,D7.
+// Flap 2, driver B: IN1..IN4 -> D7,D6,D5,D4 (opposite shaft rotation).
+// Each flap's two drivers share only Arduino input signals, never outputs.
+// All four drivers use an external 5 V supply; share its GND with Arduino.
+// Test both shafts of each flap uncoupled before connecting them mechanically.
 // At every reset the current shaft positions are ASSUMED to be 0 degrees.
 // Traffic light (common GND, built-in resistors): red D2, yellow D3, green D12.
 // 16x2 I2C LCD: SDA A4, SCL A5, GND GND, VCC 5V if the module is 5V-rated.
@@ -222,7 +224,10 @@ void setup() {
   Serial.begin(9600);
   int lcdStatus = lcd.begin(LCD_COLS, LCD_ROWS);
   lcdReady = (lcdStatus == 0);
-  if (!lcdReady) Serial.println(F("WARN LCD_NOT_FOUND"));
+  if (!lcdReady) {
+    Serial.print(F("WARN LCD_NOT_FOUND "));
+    Serial.println(lcdStatus);
+  }
   showState(IDLE, F("READY"));
   Serial.println(F("READY"));
   publishPosition(true);
