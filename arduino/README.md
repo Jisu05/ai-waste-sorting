@@ -2,9 +2,9 @@
 
 Der aktive, direkt in der Arduino IDE öffnende Arduino-Sketch liegt in
 `sorter_test/sorter_test.ino`. Die beiden älteren Dateien im Ordner `arduino/`
-bleiben als unveränderte Versuchsstände erhalten. Dieser Test hat **keine
-Verbindung zur Kamera oder KI-Entscheidung**; die Buttons betätigen die Klappen
-unmittelbar. Die vollständige [Pinbelegung für vier Motoren, Ampel und
+bleiben als unveränderte Versuchsstände erhalten. Die Buttons betätigen die
+Klappen direkt; die optionale Kamera-Verknüpfung in `control_ui.py` muss im
+Fenster gestartet werden. Die vollständige [Pinbelegung für vier Motoren, Ampel und
 LCD](PINOUT.md) ist als eigene Übersicht dokumentiert.
 
 ## Je zwei Motoren an beiden Flaps
@@ -78,20 +78,20 @@ Externe Motor-5V nicht zusätzlich mit dem Uno-5V-Pin verbinden. D0/D1
 bleiben für die USB-Seriell-Verbindung frei. Ein zweiter Arduino ist für
 diese Belegung nicht erforderlich. [Uno-R3-Pinplan](https://docs.arduino.cc/static/c57a658e0f7afad334f6f73e82dfd83d/A000066-full-pinout.pdf).
 
-**Grün** bedeutet: Arduino bereit und beide *Schrittzähler* bei 0.
-**Gelb** bedeutet: Analyseanzeige, manuell mit dem UI-Button oder dem
-seriellen Befehl `Y` aktiviert. `I` setzt die Anzeige wieder auf bereit;
-beide Befehle erfordern Schrittzähler 0/0. **Rot** bedeutet: Klappe bewegt
-sich oder steht laut Schrittzähler außerhalb der Grundstellung, Stopp oder
-Fehler. Nach erfolgreicher Rückfahrt auf 0/0 wird die Anzeige wieder grün.
-Die erste LCD-Zeile
-zeigt diesen Zustand bzw. den laufenden Sortierablauf; die zweite
-zeigt im Stillstand `F1` und `F2` als berechnete Winkel; während der
-Bewegung steht dort `MOTOR LAEUFT`. LCD-Schreibzugriffe finden nur
-vor oder nach Bewegungen statt, damit sie die Schrittfolge nicht
-verlangsamen. Nach einem Reset ist die angezeigte 0°-Stellung **nicht
-physisch geprüft**. Die gelbe Analyseanzeige startet keine Kamera/KI und
-reagiert derzeit nicht automatisch auf deren Ergebnisse.
+**Rot** und `Starting` mit animierten Punkten erscheinen zehn Sekunden
+lang nach dem Start; in dieser Zeit werden keine Motorbefehle angenommen.
+Anschließend zeigt **Grün** `READY`, solange beide *Schrittzähler* bei 0
+sind. **Gelb** ist die Analyseanzeige (`Y`), auf dem LCD `TRASH IS` /
+`BEING ANALYSED`. Das Ampelmodul besitzt keine orange LED. **Rot** zeigt
+`TOO MUCH TRASH` bei mindestens zwei erkannten Objekten/Regionen (`T`),
+`CHECK WASTE` bei anderen Kamerafehlern (`E`) sowie jeden Sortierablauf,
+Stopp oder einen Fehler. `I` setzt die Anzeige bei Zählerstand 0/0 auf
+`READY`. Beim Sortieren steht `SORTING ...` / `PLEASE WAIT` auf dem LCD.
+Nach erfolgreicher Rückfahrt auf Zählerstand 0/0 wird die Anzeige grün.
+Die Winkel im Stillstand sind aus Schritten berechnet, **nicht gemessen**;
+ohne Referenzschalter ist die physische 0°-Stellung nach Reset oder
+Schrittverlust nicht bestätigt. LCD-Schreibzugriffe finden nur vor oder
+nach Motorbewegungen statt.
 
 Der Sketch verwendet die Bibliothek
 [`hd44780`](https://github.com/duinoWitchery/hd44780) mit
@@ -156,9 +156,8 @@ Wenn dieser reine Test-Sketch auf dem Uno läuft, funktioniert
 `control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
 Motorbetrieb bei noch abgesteckten Treibern wieder
 `sorter_test/sorter_test.ino` hochladen. Der Haupt-Sketch wurde am
-30. November 2026 einmal bei abgesteckten Treibern hochgeladen und
-verifiziert, danach aber für den erneuten LCD-Test ersetzt. Nach dem
-erneuten Upload USB und Motorversorgung
+30. November 2026 nach dem erneuten LCD-Test bei abgesteckten Treibern
+hochgeladen und verifiziert. Nach dem Upload USB und Motorversorgung
 ausschalten, die Klappen physisch auf 0° stellen und erst dann die
 Treiber verbinden. Strom anschließend wieder einschalten.
 
@@ -207,11 +206,13 @@ wiederhergestellt werden:
    Monitor vor dem Verbinden schließen, da nur
    ein Programm den Port öffnen kann.
 4. Im Fenster den seriellen Port wählen und verbinden. Ein Uno kann dabei
-   neu starten. Nach `READY` und `POS` die echte 0°-Startlage prüfen und
+   neu starten. Erst nach ungefähr zehn Sekunden erscheinen `READY` und
+   `POS`; dann die echte 0°-Startlage prüfen und
    das Kontrollkästchen bestätigen; dann werden die Bewegungsbuttons aktiv.
 
-`Analyse (gelb, nur Anzeige)` und `Bereit (grün)` schalten den angezeigten
-Zustand um, ohne einen Motor oder die Kamera zu starten. Beide Buttons
+`Analyse (gelb)`, `Bereit (grün)`, `Zu viel Müll (rot)` und `Fehler (rot)`
+schalten den angezeigten Zustand um, ohne einen Motor oder die Kamera zu
+starten. Diese Buttons
 erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
 Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
 
@@ -224,6 +225,38 @@ fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel 
 eine laufende Schrittfolge an; anschließend müssen die Klappen kontrolliert
 und gegebenenfalls einzeln zurückgefahren werden.
 
+## Optionaler Kamera-Testmodus
+
+Nach `READY` und Bestätigung der echten 0°-Stellung im Steuerfenster auf
+**Kamera starten** drücken. Das Kamerafenster erscheint separat. Die leere
+Ablage freiräumen und dort mit **B** kalibrieren; mit **Q** wird die
+Kamera beendet. Das Steuerfenster übersetzt Kamerastatus in Ampelfarben:
+eine erkannte Sache/Region → Gelb, mindestens zwei erkannte Sachen oder
+Vordergrundregionen → Rot mit `TOO MUCH TRASH`, leere Ablage → Grün.
+Weitere blockierte Kameraentscheidungen zeigen Rot mit `CHECK WASTE`.
+Die manuelle Motorbedienung ist während des Kameramodus deaktiviert;
+**Stopp** bleibt für eine laufende Bewegung verfügbar.
+
+**Automatisch sortieren (Test)** ist beim Start ausgeschaltet. Nur wenn
+es aktiv angehakt ist, leitet die UI ein stabiles Kameraereignis an den
+Uno weiter. Erforderlich sind genau **eine** erkannte Box, genau **eine**
+Vordergrundregion, ein vollständiger stabiler Kameraentscheid, bestätigte
+0°-Startstellung und freie Motorsteuerung. Gemischter Müll, mehrfache oder
+unvollständige Erkennung, leere Szenen und bekannte Sonderabfälle lösen
+keinen Motorbefehl aus. Nach einem Sortierbefehl bleibt die Kamera bis zur
+vollständig geleerten Ablage gesperrt. Grün nach der Rückfahrt bezieht
+sich derzeit nur auf die Schrittzähler.
+
+Der verwendete lokale Checkpoint `weights/small_portions_yolo26n.pt` ist
+**experimentell**. `config/small_portions_demo.json` enthält derzeit
+keine freigegebenen Entsorgungsregeln (`site_verified: false`): Ein
+vollständig erkanntes Einzelobjekt kann nur als `UNSURE → General`
+sortiert werden. Paper/Recycling-Automatik erfordert zuerst geprüfte
+Regeln und passende Modellklassen. Die Erkennung kann Gegenstände
+übersehen; „eins erkannt“ beweist nicht, dass wirklich nur einer in der
+Ablage liegt. Den Test daher beaufsichtigen und nur mit leichter Last
+starten. Der normale Kamerabefehl ohne `--status-json` bleibt unverändert.
+
 Die Nullpunkt-Buttons **bewegen keine Klappe**: sie setzen nur den jeweiligen
 Schrittzähler auf 0. Nur benutzen, wenn die echte Stellung geprüft wurde.
 Auch nach Arduino-Reset gilt die aktuelle Stellung ungeprüft als 0°.
@@ -235,7 +268,8 @@ mechanischen Endschalter; die Softwaregrenzen von ±90° bzw. ±30° beziehen
 sich nur auf den angenommenen Nullpunkt.
 
 Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
-`I` = Bereitanzeige, `1/2/0` = Flap 1 direkt,
+`T` = zu viel Müll, `E` = Fehler, `I` = Bereitanzeige,
+`1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet

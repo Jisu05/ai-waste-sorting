@@ -1,8 +1,9 @@
 # Pinbelegung: Uno R3, vier Stepper, Ampel und 16×2-LCD
 
 Aktiver Arduino-Sketch: [`sorter_test/sorter_test.ino`](sorter_test/sorter_test.ino).
-Die Steuerung arbeitet **manuell** über [`control_ui.py`](control_ui.py);
-die Kamera-Software sendet derzeit keine Arduino-Befehle.
+Die [`control_ui.py`](control_ui.py) erlaubt manuelle Steuerung und einen
+separat aktivierbaren, beaufsichtigten Kamera-Testmodus. Die Kamera
+öffnet den seriellen Port selbst nicht.
 
 ## Motoren: je zwei Treiber pro Klappe
 
@@ -41,8 +42,8 @@ auf diese Belegung zurückstecken:
 | Modulanschluss | Uno R3 | Funktion im Haupt-Sketch |
 | --- | --- | --- |
 | Ampel GND | GND | Gemeinsame Masse |
-| Ampel R | D2 | Rot: Bewegung, Klappe laut Zähler offen, Stopp oder Fehler |
-| Ampel Y | D3 | Gelb: manuell gesetzte Analyseanzeige |
+| Ampel R | D2 | Rot: 10 Sekunden Start, zu viel Müll, Bewegung, Stopp oder Fehler |
+| Ampel Y | D3 | Gelb: Analyse (orange gibt es an diesem Modul nicht) |
 | Ampel G | D12 | Grün: bereit, beide Schrittzähler bei 0 |
 | LCD GND | GND | Masse |
 | LCD VCC | 5V | Nur bei einem 5-V-I²C-Backpack |
@@ -73,10 +74,10 @@ steht noch aus.
   beruhen nur auf Schritten; nach Reset oder Schrittverlust ist 0° nicht
   physisch bestätigt.
 
-Aktuell läuft auf dem Uno wieder der **reine LCD-/Ampeltest**
-`indicator_test/indicator_test.ino`. Er steuert keine Motorpins; die
-Motor-UI funktioniert damit nicht. Für den Motorbetrieb den Haupt-Sketch
-bei **abgesteckten Motortreibern** erneut hochladen. Danach:
+Der Haupt-Sketch wurde bei **abgesteckten Motortreibern** auf den Uno
+hochgeladen und verifiziert. Er zeigt erst zehn Sekunden lang rot
+`Starting` mit animierten Punkten, danach grün `READY`. Für den
+Motorbetrieb danach:
 
 1. USB und externe 5 V ausschalten; beide Klappen auf die echte
    0°-Position stellen. Flap 1 wird beim Start des Haupt-Sketches sofort

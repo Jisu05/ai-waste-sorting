@@ -3,6 +3,53 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Arduino startup and optional camera bridge — 30 November
+
+At the owner's request, the active Uno sketch now holds **red** for ten
+seconds after LCD initialization and animates the dots after `Starting`;
+then it reports `READY` and shows **green**. The owner visually confirmed
+the red/green light and LCD startup sequence. `Y` shows yellow `TRASH IS /
+BEING ANALYSED` (the module has no orange LED), `T` shows red `TOO MUCH
+TRASH`, `E` shows red `CHECK WASTE`, and sorting stays red until both
+step counters return to zero. These are **estimated** positions because
+home switches are not yet installed. The owner confirmed drivers were
+disconnected and flaps physically at zero before upload. Compiled and
+uploaded with verification to the Uno at `/dev/cu.usbmodem1201`
+(11,688 bytes flash, 542 bytes RAM). Serial readback showed `STARTING`,
+then `READY` about 10.1 seconds later, and `DONE` for `Y/T/E/I` display
+commands. No motor command was sent or physically tested.
+
+Added an optional camera bridge in `arduino/control_ui.py`, with pure
+command filtering in `arduino/camera_bridge.py`. `waste_sorter/__main__.py`
+only emits additional JSON scene events when launched with `--status-json`;
+the ordinary preview remains independent. The bridge shows yellow for
+one detected item/foreground region, red for two or more, and green for
+empty. Automatic sorting is **off by default**. When enabled, it accepts
+only a complete, stable, fresh (at most two seconds) event for exactly
+one detected box and one foreground region, with the manually confirmed
+step-count home position. Mixed/unsupported/unresolved/empty scenes do
+not actuate. A scene change after the event cancels a pending route, and
+sorting does not re-arm until the tray is empty. The user explicitly
+chose blocking at **two** detected items, stricter than the previous
+three-object demo profile. `config/small_portions_demo.json` still has
+no approved site rules, so a single uncertain item can only take the
+clearly marked `UNSURE → general` fallback; paper/recycling require
+reviewed mappings. The live model/default config have not changed.
+
+Validation: all 11 unit tests pass, including one-object filtering and
+stale-event rejection; Python syntax, Tk window construction, mocked
+camera-to-serial command sequence and `git diff --check` pass. The
+current camera model has low recorded recognition quality, so observed
+one-item count is not proof of a physically single item. No live-camera
+to-Arduino command or four-motor movement has been tested. The Python UI
+was opened for operator use; camera start, empty-tray calibration and
+automatic sorting still require explicit actions in that window.
+Next: observe the camera status path with an empty tray, then one and
+two separated objects; test motors uncoupled with small steps and stable
+5 V before enabling automatic motor commands; add calibrated home
+switches and reviewed Korean disposal rules before relying on green or
+paper/recycling decisions.
+
 ## Indicator-only sketch reuploaded — 30 November
 
 At the owner's request, reuploaded `arduino/indicator_test/indicator_test.ino`
