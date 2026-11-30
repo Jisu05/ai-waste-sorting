@@ -3,6 +3,29 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Indicator-only hardware test — 30 November
+
+Created `arduino/indicator_test/indicator_test.ino` to exercise only the
+16×2 I²C LCD and common-GND traffic-light module; it does not configure
+or write motor pins D4–D11. The owner stated only LCD and lamp were
+connected. The sketch cycles red D2, yellow D3 and green D12 every two
+seconds and prints the phase on LCD and Serial. Compiled for Uno
+(7,682 bytes flash, 496 bytes global RAM), uploaded to the detected
+Arduino UNO at `/dev/cu.usbmodem1301` using Arduino CLI with upload
+verification, and read back Serial at 9600 baud. The board reported
+`LCD_OK I2C=0x27` and all three expected phase messages. This verifies
+the installed program and successful I²C LCD initialization. The owner
+confirmed the expected LCD text and all three colors are visible, but
+green and yellow appear much dimmer than red. The code uses OUTPUT/HIGH
+for each LED with no PWM; differential LED forward voltage, built-in
+resistor values, wiring or a weak channel remain unmeasured possibilities.
+Next: with power off, swap one dim signal wire with red and repeat to
+see whether dimness follows the LED branch or Arduino pin/cable; if
+available, record module model and resistor markings. The test sketch
+remains on the Uno; the manual motor UI will not work until
+`sorter_test/sorter_test.ino` is uploaded again.
+[Test and restore instructions](arduino/README.md).
+
 ## Arduino indicators and LCD — 30 November
 
 The owner confirmed a 16×2 character LCD with an I²C backpack and a
@@ -27,12 +50,14 @@ Validation: `arduino-cli compile --fqbn arduino:avr:uno
 arduino/sorter_test` passed with `hd44780` 1.3.2 (11,054 bytes flash,
 534 bytes global RAM). `arduino-cli board list` now detects an Arduino
 UNO on `/dev/cu.usbmodem1301`; this port may change after reconnecting.
-No upload or physical test was performed while wiring is in progress.
-LCD address, backlight, LED polarity, real motor timing, power stability
-and physical status indications have not been verified. Next: with
-motor drivers disconnected, upload and check amp/LCD colors and text;
-then place the flaps at physical zero, connect the drivers, and retest
-each sorting sequence under load.
+The main sorter sketch has not been uploaded; the separate indicator-only
+test above has been uploaded and read back over Serial.
+Real motor timing, power stability with the motor supply connected and
+the main sketch's physical status indications have not been verified.
+Next: resolve or accept the lamp's brightness difference, then upload
+the main sorter sketch with drivers disconnected. Power off, place the
+flaps at physical zero, connect the drivers, power on and retest each
+sorting sequence under load.
 
 ## Control UI launch fix — 24 November
 

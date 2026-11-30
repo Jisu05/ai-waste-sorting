@@ -91,8 +91,43 @@ In der Arduino IDE kann stattdessen im Library Manager nach
 `hd44780` gesucht werden. Falls das LCD beim Start nicht erkannt wird,
 sendet der Sketch `WARN LCD_NOT_FOUND` über Serial; Motoren und Ampel
 bleiben verwendbar. Bei dunklen oder leeren Zeichen auch den
-Kontrastregler am I²C-Modul prüfen. Die reale Verdrahtung und
-Anzeige wurden noch nicht getestet.
+Kontrastregler am I²C-Modul prüfen.
+
+### Reiner LCD-/Ampeltest ohne Motorsteuerung
+
+`indicator_test/indicator_test.ino` verwendet **keinen** Motorpin.
+Mit abgesteckten Motortreibern den Uno-Port über `arduino-cli board list`
+ermitteln und den Test hochladen (Port ggf. anpassen):
+
+```bash
+arduino-cli compile --fqbn arduino:avr:uno --upload --verify \
+  --port /dev/cu.usbmodem1301 arduino/indicator_test
+```
+
+Das LCD soll `LCD/AMPEL TEST` und nacheinander `ROT D2`,
+`GELB D3`, `GRUEN D12` zeigen; jeweils nur die gleichnamige LED
+leuchtet zwei Sekunden lang. Im Serial Monitor bei **9600 Baud**
+erscheinen `LCD_OK I2C=0x..` und `PHASE ...`. Am 30. November 2026
+meldete der angeschlossene Uno `LCD_OK I2C=0x27` und alle drei Phasen.
+Der Besitzer bestätigte danach, dass die LCD-Zeichen und alle drei
+Farben sichtbar sind. Grün und Gelb wirken deutlich dunkler als Rot.
+Der Test schaltet jeden Ausgang mit `digitalWrite(HIGH)` voll ein und
+verwendet kein PWM. Eine mögliche Ursache sind unterschiedliche
+LED-Flussspannungen oder Widerstandswerte auf dem Modul; ohne Messung
+oder Modul-Datenblatt ist die Ursache nicht gesichert. Zum Eingrenzen
+bei abgeschalteter Versorgung die Signalleitungen von Rot und einer
+schwachen Farbe am Arduino tauschen und den Test erneut starten:
+Bleibt dieselbe **Farbe** dunkel, liegt es am Modul/LED-Zweig;
+wandert die Schwäche mit dem **Pin/Kabel**, dort weiter prüfen.
+Die eingebauten Vorwiderstände nicht blind überbrücken und keine
+höhere Spannung an die Uno-Ausgänge legen.
+
+Solange dieser Test-Sketch auf dem Uno läuft, funktioniert
+`control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
+Motorbetrieb bei noch abgesteckten Treibern wieder
+`sorter_test/sorter_test.ino` hochladen. Danach USB und Motorversorgung
+ausschalten, die Klappen physisch auf 0° stellen und erst dann die
+Treiber verbinden. Strom anschließend wieder einschalten.
 
 ## Sketch und UI starten
 
