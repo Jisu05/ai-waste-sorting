@@ -3,6 +3,27 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Indicator-only sketch reuploaded — 30 November
+
+At the owner's request, reuploaded `arduino/indicator_test/indicator_test.ino`
+to the detected Uno at `/dev/cu.usbmodem1201`. The owner confirmed both
+Flap-1 motor drivers and their external supply were disconnected. The
+indicator sketch configures only D2, D3, D12 and I²C A4/A5, and cannot
+process the motor control UI's commands. Its startup now prints
+`BOOT LCD/AMPEL TEST` before LCD initialization and sets an AVR Wire
+timeout to limit I²C bus stalls. The first upload gave no Serial readback
+although the owner saw cycling LCD text; the reason for that one readout
+failure was not established. Compile,
+upload and verification passed (7,764 bytes flash, 496 bytes RAM).
+Serial after reset reported `BOOT LCD/AMPEL TEST`, `LCD_OK I2C=0x27`,
+`PHASE GRUEN BEREIT`, `PHASE GELB ANALYSE`, `PHASE ROT WARTEN`. The owner
+confirmed the LCD text was cycling; this turn did not separately verify
+the LED colors visually. The main sorter sketch has been replaced on
+the Uno by this indicator-only test. For motor tests, upload
+`arduino/sorter_test/sorter_test.ino` again while drivers are disconnected,
+then power down, place flaps at physical zero, connect one driver at a
+time and follow [the pin/test plan](arduino/PINOUT.md).
+
 ## Private model handoff — 30 November
 
 The owner chose a **private file transfer**, not a public GitHub upload.
@@ -41,12 +62,13 @@ camera software remains separate and has not been changed.
 Validation: `arduino-cli compile --fqbn arduino:avr:uno --upload
 --verify --port /dev/cu.usbmodem1301 arduino/sorter_test` succeeded
 (11,156 bytes flash, 534 bytes RAM). The owner confirmed that all four
-motor drivers were disconnected before upload and that the LCD is
-currently disconnected. Serial readback after Uno reset was
+motor drivers were disconnected before upload and that the LCD was
+disconnected at that time. Serial readback after Uno reset was
 `WARN LCD_NOT_FOUND -4`, `READY`, `POS 0 0`; display-only `Y` and `I`
 each returned `POS 0 0` and `DONE`. The same missing-device error was
 observed with the indicator-only sketch before the owner clarified
-that the LCD was unplugged. The main sketch is now on the Uno. Its
+that the LCD was unplugged. The main sketch was then on the Uno; the
+indicator-only test above has since replaced it. The main sketch's
 LCD output with the display reconnected, physical LED state and all
 four-motor motion remain untested. `git diff --check` passed; the local
 ignored `.vscode/arduino.json` now selects the active sketch for VS Code.
@@ -54,9 +76,10 @@ The initial LED brightness test was accepted:
 yellow remained dimmer after swapping the red/yellow signal pins, so
 restore R to D2 and Y to D3 before the main test.
 
-Next: with all power off, reconnect LCD (VCC 5 V, GND, SDA A4, SCL A5)
-and restore Ampel R to D2 and Y to D3. Restart the Uno and check that
-the LCD shows `READY`/angles without a warning; then power down and set
+The LCD is now reconnected and verified by the indicator-only test above.
+For the motor phase, with all power off, restore Ampel R to D2 and Y to
+D3, upload the main sketch while drivers are disconnected, and check
+that the LCD shows `READY`/angles without a warning; then power down and set
 both flaps to physical 0°; test each motor shaft uncoupled with small
 steps and verify the two shafts of each flap assist rather than fight;
 measure 5 V at all four drivers during movement; only then couple the

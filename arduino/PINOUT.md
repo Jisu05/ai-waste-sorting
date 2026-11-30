@@ -73,11 +73,10 @@ steht noch aus.
   beruhen nur auf Schritten; nach Reset oder Schrittverlust ist 0° nicht
   physisch bestätigt.
 
-Der Haupt-Sketch wurde für die Testphase bei **abgesteckten
-Motortreibern** auf den Uno hochgeladen und verifiziert. Das LCD war dabei
-ebenfalls abgesteckt; `WARN LCD_NOT_FOUND -4` ist in diesem Zustand
-erwartet. Vor dem Motorbetrieb das LCD bei ausgeschalteter Versorgung
-anschließen und den Uno neu starten, damit es erkannt wird. Dann:
+Aktuell läuft auf dem Uno wieder der **reine LCD-/Ampeltest**
+`indicator_test/indicator_test.ino`. Er steuert keine Motorpins; die
+Motor-UI funktioniert damit nicht. Für den Motorbetrieb den Haupt-Sketch
+bei **abgesteckten Motortreibern** erneut hochladen. Danach:
 
 1. USB und externe 5 V ausschalten; beide Klappen auf die echte
    0°-Position stellen. Flap 1 wird beim Start des Haupt-Sketches sofort

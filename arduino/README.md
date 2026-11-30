@@ -120,19 +120,19 @@ ermitteln und den Test hochladen (Port ggf. anpassen):
 
 ```bash
 arduino-cli compile --fqbn arduino:avr:uno --upload --verify \
-  --port /dev/cu.usbmodem1301 arduino/indicator_test
+  --port /dev/cu.usbmodem1201 arduino/indicator_test
 ```
 
 Das LCD soll `LCD/AMPEL TEST` und nacheinander `GRUEN BEREIT`,
 `GELB ANALYSE`, `ROT WARTEN` zeigen; jeweils nur die gleichnamige LED
 leuchtet zwei Sekunden lang. Im Serial Monitor bei **9600 Baud**
-erscheinen `LCD_OK I2C=0x..` und `PHASE ...`. Am 30. November 2026
+erscheinen `BOOT LCD/AMPEL TEST`, `LCD_OK I2C=0x..` und `PHASE ...`.
+Ein I²C-Timeout begrenzt Wartezeiten bei einem gestörten Bus. Am 30. November 2026
 meldete der angeschlossene Uno nach verifiziertem Upload
 `LCD_OK I2C=0x27` und `PHASE GRUEN BEREIT`, `PHASE GELB ANALYSE`,
-`PHASE ROT WARTEN`. Der Besitzer hat die neuen Texte noch nicht visuell
-bestätigt. Bei der vorherigen Testversion bestätigte er, dass LCD und alle drei
-Farben sichtbar sind. Nach erneuter Beobachtung wirken Grün und Rot
-gleich hell, Gelb dunkler.
+`PHASE ROT WARTEN`. Beim erneuten Test bestätigte der Besitzer, dass der
+LCD-Text wechselt. Aus dem vorherigen Farbtest sind alle drei LEDs als
+funktionsfähig bekannt; Grün und Rot wirkten gleich hell, Gelb dunkler.
 Der Test schaltet jeden Ausgang mit `digitalWrite(HIGH)` voll ein und
 verwendet kein PWM. Eine mögliche Ursache sind unterschiedliche
 LED-Flussspannungen oder Widerstandswerte auf dem Modul; ohne Messung
@@ -156,8 +156,9 @@ Wenn dieser reine Test-Sketch auf dem Uno läuft, funktioniert
 `control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
 Motorbetrieb bei noch abgesteckten Treibern wieder
 `sorter_test/sorter_test.ino` hochladen. Der Haupt-Sketch wurde am
-30. November 2026 bereits bei abgesteckten Treibern hochgeladen und
-verifiziert. Danach USB und Motorversorgung
+30. November 2026 einmal bei abgesteckten Treibern hochgeladen und
+verifiziert, danach aber für den erneuten LCD-Test ersetzt. Nach dem
+erneuten Upload USB und Motorversorgung
 ausschalten, die Klappen physisch auf 0° stellen und erst dann die
 Treiber verbinden. Strom anschließend wieder einschalten.
 
