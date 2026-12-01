@@ -1,0 +1,43 @@
+{
+  "draft_note": "Team answers of 2026-12-01 applied, see docs/11_sorting_rules_draft.md. site_verified stays false until the remaining open items (location, calibrated threshold, cigarette source) are closed. paper_cup/plastic_cup apply once a model with those classes exists; the current model's mixed 'cup' class has no rule (UNSURE -> general).",
+  "rules_version": "draft-2026-12-01b",
+  "candidate_threshold": 0.15,
+  "classification_threshold": 0.8,
+  "stable_frames": 6,
+  "stable_seconds": 1.0,
+  "max_gap_seconds": 2.0,
+  "empty_reset_seconds": 1.0,
+  "motion_threshold": 0.025,
+  "foreground_pixel_threshold": 35,
+  "min_region_fraction": 0.003,
+  "max_objects": 3,
+  "site_verified": false,
+  "rules": {
+    "metal_can": "recycling",
+    "plastic_container": "recycling",
+    "film_wrapper": "recycling",
+    "cardboard": "paper",
+    "paper": "paper",
+    "cigarette": "general",
+    "paper_cup": "paper",
+    "plastic_cup": "recycling"
+  },
+  "unsupported_labels": [
+    "battery",
+    "beverage_carton",
+    "cell phone",
+    "glass_bottle",
+    "keyboard",
+    "laptop",
+    "mouse",
+    "needs_review",
+    "plastic_bottle",
+    "remote",
+    "scissors"
+  ],
+  "non_waste_labels": [
+    "person",
+    "cat",
+    "dog"
+  ]
+}

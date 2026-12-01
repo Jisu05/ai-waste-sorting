@@ -3,6 +3,30 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Sorting rules draft and labeling tool — 1 December
+
+Branch `sorting-rules-draft` (Jisu05 fork). Proposal, **not active**:
+[docs/11_sorting_rules_draft.md](docs/11_sorting_rules_draft.md) and
+`config/site_rules_draft.json` (`site_verified: false`, so the app ignores the
+rules). Proposed: `metal_can`, `plastic_container`, `film_wrapper` →
+recycling; `cardboard`, `paper` → paper; `cigarette` → general;
+`plastic_bottle`, `glass_bottle`, `needs_review` → blocked; the mixed `cup`
+class → no rule (UNSURE → general). Team answers recorded on 1 December: three
+compartments emptied separately by people, the recycling compartment is
+re-sorted downstream, bottles stay blocked, a "empty and rinse" sign is the
+preparation check, and cups are to be split into `paper_cup` → paper and
+`plastic_cup` → recycling once a model with those classes exists (paper cups
+need data first: 13 train / 0 val). Still open before activation: bin
+location, calibrated threshold from C920e scenes, cigarette source.
+`tests/test_rules_draft.py` checks the mapping and batch outcomes (READY,
+mixed, unsupported, fallback); 21 tests pass.
+
+`scripts/label_tool.py`: minimal OpenCV box labeler for captures (YOLO
+format), optional detector suggestions that must be checked, writes a label
+only on explicit accept. Only its save/load functions were tested; the
+interactive window has not been used on real captures yet. `requirements.txt`
+now lists `pyyaml` (needed by the tool and the training scripts).
+
 ## Arduino startup and optional camera bridge — 30 November
 
 At the owner's request, the active Uno sketch now holds **red** for ten
