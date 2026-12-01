@@ -3,6 +3,25 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Round 3 experiment: AI Hub disposable cups added — 1 December
+
+Branch `aihub-cups-round3` (stacked on `aihub-cans-round2`). Details in
+[docs/10_aihub_round2.md](docs/10_aihub_round2.md#round-3-ai-hub-disposable-cups-added-1-december).
+
+Fixed a mapping bug in `prepare_aihub.py`: AI Hub label `CLASS` names differ
+from folder names (`페트병류`, `유리병류`, `비닐류`), so cups had first landed in
+`needs_review`; unmapped pairs are now listed in `selection.json`. Added
+AI Hub clear plastic disposable cups (150 train objects × 2 views, 60 val,
+60 test) to TACO + beer cans. Interrupted once by a session end and resumed
+from `last.pt`; early-stopped after epoch 17, best epoch 7.
+
+Val results (test untouched): TACO mAP@50 0.221 (round 2) → 0.262, recall
+0.153 → 0.325, precision 0.748 → 0.416; AI Hub cans + cups mAP@50 0.539 →
+0.960, cup recall 0.115 → 0.963 (round 2 had confused clear cups with cans).
+In-domain AI Hub results do not show C920e performance. Checkpoint
+(SHA-256 `f6956b3b…02731`) is local and experimental; the live default model
+is unchanged. Paper cups remain scarce (13 train / 0 val).
+
 ## Round 2 experiment: AI Hub beer cans added — 1 December
 
 Branch `aihub-cans-round2` (Jisu05 fork, Windows laptop, CPU training).

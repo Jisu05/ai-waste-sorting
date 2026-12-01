@@ -120,12 +120,64 @@ Interpretation, honestly:
 - **Not deployed.** `weights/small_portions_yolo26n.pt` remains the live
   default; round 2 is experimental.
 
+## Round 3: AI Hub disposable cups added (1 December)
+
+Added `1.Training/원천데이터/페트병/일회용음료수잔` (3,030 images, 606 objects;
+all photographed cups are **clear plastic**, no paper cups).
+
+**Mapping bug found and fixed.** The label JSON `CLASS` differs from the folder
+name for three categories: folder `페트병` → `페트병류`, `유리병` → `유리병류`,
+`비닐` → `비닐류`. The first conversion therefore put all cups into
+`needs_review`. `prepare_aihub.py` now uses the JSON names and reports every
+unmapped `(CLASS, DETAILS)` pair in `selection.json`
+(`unmapped_to_needs_review`, empty for this run). Round 2 used only `캔류` and
+was not affected.
+
+Data `aihub_cans_cups_v1`: train 600 images (150 can + 150 cup objects × 2
+views), val 120, test 120; can splits are identical to round 2 (same hashing).
+Combined with TACO small portions: train 1,034 / val 188 / test 270 images.
+
+Training: same settings as round 2, from the round-1 checkpoint. The run was
+interrupted once when the Claude Code session ended (after epoch 3) and was
+resumed from `last.pt` with Ultralytics `resume=True` (same arguments). Early
+stopping (patience 10) ended it after epoch 17; best epoch 7 by fitness on
+the combined val split. Local checkpoint:
+`C:\Users\lucys\waste_data\runs\waste_training\round3_taco_cans_cups\weights\best.pt`,
+SHA-256 `f6956b3b0a72c8b5d59bdbe84f16b2c01ea7ef77fb324848a1437c0cd6802731`.
+
+Validation results (`evaluate.py --split val --device cpu --imgsz 416`; test
+splits not used). P/R are at Ultralytics' single max-mean-F1 operating point,
+so they shift with the class mix; mAP is threshold-free.
+
+| Val set | Metric | Round 1 | Round 2 | **Round 3** |
+|---|---|---|---|---|
+| TACO small portions (68 img) | P / R | 0.680 / 0.160 | 0.748 / 0.153 | 0.416 / **0.325** |
+| | mAP@50 / 50–95 | 0.197 / 0.155 | 0.221 / 0.163 | **0.262 / 0.166** |
+| | needs_review recall | 0.153 | 0.087 | **0.279** |
+| AI Hub cans + cups (120 img) | mAP@50 / 50–95 | 0.345 / 0.261 | 0.539 / 0.472 | **0.960 / 0.841** |
+| | cup mAP@50 (recall) | 0.344 (0.23) | 0.275 (0.115) | **0.942 (0.963)** |
+| | metal_can mAP@50 | 0.346 | 0.802 | **0.977** |
+| AI Hub cans only (60 img) | mAP@50 | 0.668 | 0.974 | **0.986** |
+
+Interpretation:
+
+- Round 2 had learned to call clear cups cans (cup recall 0.115, can mAP 0.80
+  in the mixed val). Adding cup examples removed most of that confusion.
+- On TACO, recall doubled (0.16 → 0.33) and `needs_review` recall recovered,
+  but precision fell (0.75 → 0.42): more detections, more false ones. With 68
+  images and 1–5 boxes for several classes, per-class changes are noise-level.
+- AI Hub numbers are in-domain (same photo style, different objects). They say
+  nothing yet about C920e scenes in the bin.
+- Epoch selection used the same combined val split, so results are optimistic.
+- **Not deployed**; the live default model is unchanged.
+
 ## Next
 
-1. Add AI Hub `페트병/일회용음료수잔` (cup), `캔류/커피캔`, `종이류/종이봉투·노트·신문지`
-   (Training images; labels already present) and Validation `페트병/페트병`,
-   `플라스틱류/밀폐용기` plus `2.Validation/라벨링데이터`.
-2. Re-run `prepare_aihub.py` with all image tars into a new output, combine
-   with TACO and retrain (round 3); keep per-source val reporting.
+1. Paper cups: collect C920e photos (TACO has 13 train / 0 val paper cups;
+   AI Hub has no paper-cup folder), then split `cup` into `paper_cup` and
+   `plastic_cup` (rules already drafted in `docs/11_sorting_rules_draft.md`).
+2. Still missing AI Hub classes: `캔류/커피캔`, `종이류/종이봉투·노트·신문지`
+   (Training), and Validation `페트병/페트병`, `플라스틱류/밀폐용기` with
+   `2.Validation/라벨링데이터`.
 3. Collect C920e scenes at the bin for a real holdout before any default-model
    change.

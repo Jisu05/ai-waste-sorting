@@ -22,15 +22,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_small_portions import GROUPS, overlap_fraction  # noqa: E402
 
 NAMES = list(GROUPS)
-# (CLASS, DETAILS) from each AI Hub box -> recognition class. Anything not listed
+# (CLASS, DETAILS) from each AI Hub box -> recognition class. CLASS inside the JSON
+# can differ from the folder name (folder 페트병 -> CLASS 페트병류, 유리병 -> 유리병류,
+# 비닐 -> 비닐류); selection.json lists every unmapped pair so mismatches are visible. Anything not listed
 # stays annotated as needs_review rather than being dropped or guessed.
 AIHUB_GROUPS = {
     ('캔류', '맥주캔'): 'metal_can',
     ('캔류', '음료수캔'): 'metal_can',
     ('캔류', '커피캔'): 'metal_can',
-    ('페트병', '페트병'): 'plastic_bottle',
+    ('페트병류', '페트병'): 'plastic_bottle',
     # Disposable drink cups are filed under 페트병 by AI Hub; material varies.
-    ('페트병', '일회용음료수잔'): 'cup',
+    ('페트병류', '일회용음료수잔'): 'cup',
     ('플라스틱류', '밀폐용기'): 'plastic_container',
     ('종이류', '종이봉투'): 'paper',
     ('종이류', '노트'): 'paper',
@@ -39,13 +41,13 @@ AIHUB_GROUPS = {
     ('종이류', '상자류'): 'cardboard',
     ('종이류', '포장상자'): 'cardboard',
     ('종이류', '신발상자'): 'cardboard',
-    ('유리병', '음료수병'): 'glass_bottle',
-    ('유리병', '맥주병'): 'glass_bottle',
-    ('유리병', '소주병'): 'glass_bottle',
-    ('유리병', '박카스병'): 'glass_bottle',
-    ('비닐', '봉투'): 'film_wrapper',
-    ('비닐', '과자봉지'): 'film_wrapper',
-    ('비닐', '포장제'): 'film_wrapper',
+    ('유리병류', '음료수병'): 'glass_bottle',
+    ('유리병류', '맥주병'): 'glass_bottle',
+    ('유리병류', '소주병'): 'glass_bottle',
+    ('유리병류', '박카스병'): 'glass_bottle',
+    ('비닐류', '봉투'): 'film_wrapper',
+    ('비닐류', '과자봉지'): 'film_wrapper',
+    ('비닐류', '포장제'): 'film_wrapper',
     # Explicitly NOT cup/paper: beverage cartons are a separate stream and
     # ceramic cups are not disposable cups.
     ('종이류', '음료수곽'): 'needs_review',
@@ -180,6 +182,7 @@ def main():
         for kind in ('images', 'labels'):
             (root / kind / split).mkdir(parents=True, exist_ok=True)
     taken = Counter()
+    unmapped = Counter()
     manifest, rejected = [], Counter()
     boxes = {s: Counter() for s in ('train', 'val', 'test')}
     for obj in sorted(candidates, key=rank):
@@ -216,7 +219,10 @@ def main():
                         x2, y2 = min(float(width), x2), min(float(height), y2)
                         if x2 <= x1 or y2 <= y1:
                             raise ValueError('empty box')
-                        target = NAMES.index(AIHUB_GROUPS.get((box['CLASS'], box['DETAILS']), 'needs_review'))
+                        pair = (box['CLASS'], box['DETAILS'])
+                        if pair not in AIHUB_GROUPS:
+                            unmapped['/'.join(pair)] += 1
+                        target = NAMES.index(AIHUB_GROUPS.get(pair, 'needs_review'))
                         yolo.append((target, (x1 + x2) / 2 / width, (y1 + y2) / 2 / height,
                                      (x2 - x1) / width, (y2 - y1) / height))
                 except (KeyError, ValueError):
@@ -251,6 +257,7 @@ def main():
                    | {'images_tar': [str(p) for p in args.images_tar]},
                    images=dict(Counter(r['split'] for r in manifest)), boxes={s: dict(c) for s, c in boxes.items()},
                    objects_per_subclass={s: dict(c) for s, c in objects.items()}, rejected=dict(rejected),
+                   unmapped_to_needs_review=dict(unmapped),
                    class_map={'/'.join(k): v for k, v in AIHUB_GROUPS.items()},
                    note='Split by AI Hub object folder (all views of one object stay in one split). '
                         'Folder/box labels are recognition classes, not Korean disposal decisions. '
@@ -259,7 +266,7 @@ def main():
     (root / 'selection.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
     (root / 'dataset.yaml').write_text(yaml.safe_dump(dict(path=str(root), train='images/train', val='images/val',
                                                            test='images/test', names=dict(enumerate(NAMES)))))
-    print(json.dumps({k: summary[k] for k in ('images', 'boxes', 'objects_per_subclass', 'rejected')},
+    print(json.dumps({k: summary[k] for k in ('images', 'boxes', 'objects_per_subclass', 'rejected', 'unmapped_to_needs_review')},
                      ensure_ascii=False, indent=2))
 
 
