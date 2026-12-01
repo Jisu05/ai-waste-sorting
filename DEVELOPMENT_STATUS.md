@@ -175,6 +175,52 @@ the two motor driver boards. A secondary copy of its listing states
 Before sustained use, measure it or add series resistance to the green
 signal, accepting a possible brightness reduction.
 
+## C920e focus / exposure / white-balance lock — 30 November
+
+Branch `camera-focus-exposure-lock` (on the Jisu05 fork; stacked on the
+Windows DirectShow change in PR #1). New optional flags, default off so
+behaviour is unchanged without them:
+
+```powershell
+.venv\Scripts\python.exe -m waste_sorter --camera 2 --focus 30 --exposure -6 --white-balance 4000
+```
+
+`--focus` disables autofocus, `--exposure` disables auto exposure
+(DirectShow scale: log2 seconds, e.g. -6) and `--white-balance` disables
+auto white balance (Kelvin). Settings are applied after five warm-up frames,
+the driver readback is printed, a warning is printed if the driver rejects
+a write, and the requested/accepted/readback values are stored in each `S`
+capture JSON under `camera`. Without any flag the app prints a reminder
+that auto controls can break the empty-tray background.
+
+Measured on the C920e (Windows 11, DirectShow, indoor ceiling lights),
+headless:
+
+- Manual focus works: Laplacian sharpness 153 / 184 / 79 / 61 at focus
+  0 / 30 / 120 / 250 in one fixed scene. DirectShow reads `AUTOFOCUS` as
+  **2.0 in manual mode** (1.0 = auto); the earlier "AF=2.0, unverified" note
+  is therefore resolved.
+- Manual exposure works: mean grey 52 at -9, 193 at -6, 214 at -4.
+  `AUTO_EXPOSURE` reads back -1 (not readable on DirectShow); gain stayed 0.
+- Auto white balance drifted 5384→5759→5538 K while exposure changed; with
+  `--white-balance 4000` it stayed at 4000 K.
+- With all three locked, mean grey over 5 s (151 frames): 190.6–193.6,
+  std 0.96.
+- **Settings do not persist**: after closing and reopening, the camera was
+  back to auto focus/exposure/white balance, so the app must apply them at
+  every start (it does).
+- Through the app's `apply_camera_settings`: all writes accepted, exposure
+  -9 vs -4 gave mean grey 99 vs 172. The camera view changed between runs,
+  so that run is not a clean focus comparison.
+- Full app runs (20–25 s, camera-only) with and without the flags opened
+  without read failure. Six decision tests pass.
+
+The values above (focus 30, exposure -6, 4000 K) are only a starting point
+for a desk scene; choose them after mounting the camera at the bin, then
+verify that `B` calibration stays stable while hands and objects enter and
+leave. The probes restored the camera to auto at the end. Scales on macOS
+AVFoundation or MSMF are untested; the app warns if a write is rejected.
+
 ## Windows 11 + Logitech C920e camera check — 30 November
 
 A second machine (Windows 11 laptop, Python 3.12.10) now runs the prototype
