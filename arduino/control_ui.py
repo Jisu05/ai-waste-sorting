@@ -1,14 +1,26 @@
-"""Manual serial control for arduino/sorter_test/sorter_test.ino."""
+"""Manual serial control and optional supervised-camera bridge for the Uno."""
 
+import json
+import queue
+import subprocess
+import sys
+import threading
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 
 import serial
 from serial.tools import list_ports
 
+try:
+    from .camera_bridge import indicator_for_scene, route_for_event
+except ImportError:  # Direct execution: python arduino/control_ui.py
+    from camera_bridge import indicator_for_scene, route_for_event
+
 
 BAUD = 9600
 STEPS_PER_REV = 2048
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 class ControlWindow:
@@ -22,8 +34,19 @@ class ControlWindow:
         self.steps = None
         self.error_pending = False
         self.last_command = None
+        self.camera_process = None
+        self.camera_generation = 0
+        self.camera_output = queue.Queue()
+        self.camera_last_indicator = None
+        self.camera_pending_indicator = None
+        self.camera_pending_route = None
+        self.camera_pending_revision = None
+        self.camera_wait_for_empty = False
 
         self.port_name = tk.StringVar()
+        self.camera_index = tk.StringVar(value="0")
+        self.auto_sort = tk.BooleanVar(value=False)
+        self.camera_status = tk.StringVar(value="Kamera aus")
         self.zero_confirmed = tk.BooleanVar(value=False)
         self.status = tk.StringVar(value="Nicht verbunden")
         self.angle1 = tk.StringVar(value="—")
@@ -74,7 +97,8 @@ class ControlWindow:
             self.motion_buttons.append(button)
             self.sort_buttons.append(button)
         for col, (label, command) in enumerate(
-            (("Analyse (gelb, nur Anzeige)", "Y"), ("Bereit (grün)", "I"))
+            (("Analyse (gelb)", "Y"), ("Bereit (grün)", "I"),
+             ("Zu viel Müll (rot)", "T"), ("Fehler (rot)", "E"))
         ):
             button = ttk.Button(sorting, text=label, command=lambda c=command: self.send(c))
             button.grid(row=1, column=col, padx=3, pady=(6, 0), sticky="w")
@@ -107,27 +131,213 @@ class ControlWindow:
             button.grid(row=1, column=col, padx=3)
             self.motion_buttons.append(button)
 
+        camera = ttk.LabelFrame(frame, text="Kamera (experimenteller Einzelobjekt-Test)", padding=10)
+        camera.grid(row=5, column=0, sticky="ew", pady=(0, 10))
+        ttk.Label(camera, text="Kamera-Index").grid(row=0, column=0, sticky="w")
+        ttk.Entry(camera, textvariable=self.camera_index, width=4).grid(row=0, column=1, padx=5)
+        self.camera_button = ttk.Button(camera, text="Kamera starten", command=self.toggle_camera)
+        self.camera_button.grid(row=0, column=2, padx=5)
+        self.auto_check = ttk.Checkbutton(
+            camera, text="Automatisch sortieren (Test)", variable=self.auto_sort
+        )
+        self.auto_check.grid(row=0, column=3, padx=5)
+        ttk.Label(camera, textvariable=self.camera_status, wraplength=550).grid(
+            row=1, column=0, columnspan=4, sticky="w", pady=(8, 0)
+        )
+        ttk.Label(
+            camera,
+            text="Nur beaufsichtigt: Das aktuelle Modell ist experimentell; ohne freigegebene Regeln geht ein unklarer Einzelgegenstand nach General.",
+            wraplength=560,
+        ).grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
         self.stop_button = ttk.Button(frame, text="Stopp", command=self.stop)
-        self.stop_button.grid(row=5, column=0, sticky="ew")
+        self.stop_button.grid(row=6, column=0, sticky="ew")
         ttk.Label(
             frame,
             text="Stopp beendet die Schrittfolge. Die Winkel sind keine Sensormesswerte.",
             wraplength=560,
-        ).grid(row=6, column=0, sticky="w", pady=(8, 0))
+        ).grid(row=7, column=0, sticky="w", pady=(8, 0))
 
         self.refresh_ports()
         self.update_controls()
         root.after(40, self.poll_serial)
+        root.after(100, self.poll_camera)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
     def refresh_ports(self):
         ports = [item.device for item in list_ports.comports()]
+        ports.sort(key=lambda name: ("usbmodem" not in name and "usbserial" not in name, name))
         self.port_menu["values"] = ports
         if self.port_name.get() not in ports:
             self.port_name.set(ports[0] if ports else "")
 
+    def toggle_camera(self):
+        if self.camera_process is not None:
+            self.stop_camera()
+            return
+        if (self.port is None or not self.ready or self.busy
+                or self.steps != (0, 0) or not self.zero_confirmed.get()):
+            self.camera_status.set("Erst verbinden und beide echten 0°-Positionen bestätigen")
+            return
+        try:
+            index = int(self.camera_index.get())
+        except ValueError:
+            self.camera_status.set("Kamera-Index muss eine Zahl sein")
+            return
+        weights = PROJECT_ROOT / "weights/small_portions_yolo26n.pt"
+        if not weights.is_file():
+            self.camera_status.set("Experimentelles Modell fehlt unter weights/small_portions_yolo26n.pt")
+            return
+        args = [sys.executable, "-m", "waste_sorter", "--camera", str(index),
+                "--weights", str(weights), "--config", "config/small_portions_demo.json",
+                "--status-json"]
+        try:
+            process = subprocess.Popen(
+                args, cwd=PROJECT_ROOT, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, bufsize=1,
+            )
+        except OSError as exc:
+            self.camera_status.set(f"Kamera konnte nicht starten: {exc}")
+            return
+        self.camera_process = process
+        self.camera_generation += 1
+        generation = self.camera_generation
+        self.camera_pending_indicator = None
+        self.camera_pending_route = None
+        self.camera_pending_revision = None
+        self.camera_last_indicator = None
+        self.camera_wait_for_empty = False
+        self.camera_status.set("Kamera startet; leere Ablage im Kamerafenster mit B kalibrieren")
+        threading.Thread(target=self.read_camera_output, args=(process, generation), daemon=True).start()
+        self.update_controls()
+
+    def read_camera_output(self, process, generation):
+        for line in process.stdout:
+            self.camera_output.put((generation, "line", line.strip()))
+        self.camera_output.put((generation, "exit", process.wait()))
+
+    def stop_camera(self):
+        process = self.camera_process
+        if process is None:
+            return
+        self.camera_process = None
+        self.camera_generation += 1
+        self.camera_pending_indicator = None
+        self.camera_pending_route = None
+        self.camera_pending_revision = None
+        self.camera_wait_for_empty = False
+        self.auto_sort.set(False)
+        if process.poll() is None:
+            process.terminate()
+        self.camera_status.set("Kamera gestoppt; Anzeige bei Bedarf mit Bereit zurücksetzen")
+        self.update_controls()
+
+    def poll_camera(self):
+        for _ in range(50):
+            try:
+                generation, kind, payload = self.camera_output.get_nowait()
+            except queue.Empty:
+                break
+            if generation != self.camera_generation:
+                continue
+            if kind == "exit":
+                self.camera_process = None
+                self.auto_sort.set(False)
+                self.camera_pending_route = None
+                self.camera_pending_revision = None
+                self.camera_pending_indicator = "E"
+                self.camera_status.set(f"Kamera beendet (Code {payload}); Ablage prüfen")
+                self.update_controls()
+                continue
+            try:
+                event = json.loads(payload)
+            except (ValueError, TypeError):
+                if payload:
+                    self.camera_status.set(payload[:140])
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("type") == "scene":
+                self.handle_camera_scene(event)
+            elif "event_id" in event:
+                self.handle_camera_route(event)
+        if self.camera_output.empty():
+            self.pump_camera_commands()
+        self.root.after(100, self.poll_camera)
+
+    def handle_camera_scene(self, event):
+        if self.camera_wait_for_empty:
+            if not event.get("empty"):
+                return
+            self.camera_wait_for_empty = False
+        count = event.get("detected_count", 0)
+        regions = event.get("foreground_count", 0)
+        status = event.get("status", "")
+        if self.camera_pending_route is not None and (
+            event.get("empty") or count != 1 or regions != 1
+            or str(status).startswith("ERROR_")
+            or event.get("scene_revision") != self.camera_pending_revision
+        ):
+            self.camera_pending_route = None
+            self.camera_pending_revision = None
+        if count >= 2 or regions >= 2:
+            self.camera_status.set("Too much trash: mindestens zwei Objekte/Regionen erkannt")
+        elif event.get("empty"):
+            self.camera_status.set("Ablage leer; bereit")
+        elif status == "LATCHED":
+            self.camera_status.set("Kamera wartet auf vollständig leere Ablage")
+            return
+        elif count or regions:
+            self.camera_status.set(f"Analyse: {count} erkannt, Kamera-Status {status}")
+        else:
+            self.camera_status.set(f"Kamera-Status: {status}")
+        indicator = indicator_for_scene(event)
+        if indicator and indicator != self.camera_last_indicator:
+            self.camera_pending_indicator = indicator
+
+    def handle_camera_route(self, event):
+        if self.camera_wait_for_empty:
+            return
+        route = route_for_event(event)
+        if route is None:
+            self.camera_status.set("Kameraentscheidung blockiert: Szene nicht eindeutig einzeln")
+            return
+        if not self.auto_sort.get():
+            self.camera_status.set(f"Vorschlag {event['command']}; Automatik ist aus")
+            return
+        if self.steps != (0, 0) or not self.zero_confirmed.get():
+            self.camera_status.set("Sortierung blockiert: Klappen-Nullpunkt prüfen")
+            return
+        self.camera_pending_route = route
+        self.camera_pending_revision = event.get("scene_revision")
+        self.camera_pending_indicator = None
+        self.camera_status.set(
+            "UNSURE → General (Test)" if event["status"] == "UNSURE"
+            else f"Sortiere {event['command']}"
+        )
+
+    def pump_camera_commands(self):
+        if (self.port is None or not self.ready
+                or self.busy or self.steps != (0, 0) or not self.zero_confirmed.get()):
+            return
+        if self.camera_pending_route is not None:
+            route = self.camera_pending_route
+            self.camera_pending_route = None
+            self.camera_pending_revision = None
+            self.camera_pending_indicator = None
+            if self.auto_sort.get():
+                if self.send(route, from_camera=True):
+                    self.camera_wait_for_empty = True
+            return
+        indicator = self.camera_pending_indicator
+        self.camera_pending_indicator = None
+        if indicator is not None and indicator != self.camera_last_indicator:
+            if self.send(indicator, from_camera=True):
+                self.camera_last_indicator = indicator
+
     def toggle_connection(self):
         if self.port is not None:
+            self.stop_camera()
             self.disconnect()
             return
         name = self.port_name.get()
@@ -163,21 +373,24 @@ class ControlWindow:
             self.disconnect(f"Verbindung verloren: {exc}")
             return False
 
-    def send(self, command: str):
+    def send(self, command: str, from_camera=False):
         if (
             self.port is None or not self.ready or self.busy
             or self.steps is None or not self.zero_confirmed.get()
+            or (self.camera_process is not None and not from_camera)
         ):
-            return
-        if command in "PRGYI" and self.steps != (0, 0):
+            return False
+        if command in "PRGYITE" and self.steps != (0, 0):
             self.status.set("Beide Flaps zuerst auf 0° fahren")
-            return
+            return False
         if self.write(command):
             self.last_command = command
             self.busy = True
             self.error_pending = False
             self.status.set("Befehl läuft …")
             self.update_controls()
+            return True
+        return False
 
     def stop(self):
         if self.port is not None and self.busy and self.write("!"):
@@ -200,7 +413,10 @@ class ControlWindow:
         self.root.after(40, self.poll_serial)
 
     def handle_line(self, line: str):
-        if line == "READY":
+        if line == "STARTING":
+            self.ready = False
+            self.status.set("Arduino startet: 10 Sekunden Rot")
+        elif line == "READY":
             self.ready = True
             self.busy = False
             self.steps = None
@@ -228,36 +444,50 @@ class ControlWindow:
         elif line == "DONE":
             self.busy = False
             if not self.error_pending:
-                self.status.set("Analyse (nur Anzeige)" if self.last_command == "Y" else "Bereit")
+                labels = {"Y": "Analyse", "T": "Zu viel Müll", "E": "Fehler / Müll prüfen"}
+                self.status.set(labels.get(self.last_command, "Bereit"))
+                if self.camera_process is not None and self.last_command in ("P", "R", "G"):
+                    self.camera_last_indicator = "I"
             self.error_pending = False
             self.last_command = None
+            self.pump_camera_commands()
         elif line == "STOPPED":
             self.busy = False
             self.last_command = None
+            self.camera_pending_route = None
+            self.camera_pending_revision = None
+            self.auto_sort.set(False)
             self.status.set("Gestoppt; Position der Flaps prüfen")
         self.update_controls()
 
     def update_controls(self):
         connected = self.port is not None
+        camera_running = self.camera_process is not None
         active = (
             connected and self.ready and self.steps is not None
             and self.zero_confirmed.get() and not self.busy
         )
         for button in self.motion_buttons:
-            button.configure(state="normal" if active else "disabled")
+            button.configure(state="normal" if active and not camera_running else "disabled")
         for button in self.sort_buttons:
-            button.configure(state="normal" if active and self.steps == (0, 0) else "disabled")
+            button.configure(state="normal" if active and not camera_running and self.steps == (0, 0) else "disabled")
         self.stop_button.configure(state="normal" if connected and self.busy else "disabled")
         self.reference_check.configure(
-            state="normal" if connected and self.ready and self.steps is not None and not self.busy
+            state="normal" if connected and self.ready and self.steps is not None and not self.busy and not camera_running
             else "disabled"
         )
         self.connect_button.configure(
             text="Trennen" if connected else "Verbinden",
-            state="disabled" if self.busy else "normal",
+            state="disabled" if self.busy or camera_running else "normal",
         )
+        self.camera_button.configure(
+            text="Kamera stoppen" if camera_running else "Kamera starten",
+            state="normal" if camera_running or (active and self.steps == (0, 0)) else "disabled",
+        )
+        self.auto_check.configure(state="normal" if camera_running else "disabled")
 
     def disconnect(self, status="Nicht verbunden"):
+        self.stop_camera()
         if self.port is not None:
             try:
                 self.port.close()
@@ -276,6 +506,7 @@ class ControlWindow:
         self.update_controls()
 
     def close(self):
+        self.stop_camera()
         if self.busy:
             self.stop()
             self.status.set("Stopp angefordert; nach Bestätigung erneut schließen")

@@ -3,6 +3,136 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Arduino startup and optional camera bridge — 30 November
+
+At the owner's request, the active Uno sketch now holds **red** for ten
+seconds after LCD initialization and animates the dots after `Starting`;
+then it reports `READY` and shows **green**. The owner visually confirmed
+the red/green light and LCD startup sequence. `Y` shows yellow `TRASH IS /
+BEING ANALYSED` (the module has no orange LED), `T` shows red `TOO MUCH
+TRASH`, `E` shows red `CHECK WASTE`, and sorting stays red until both
+step counters return to zero. These are **estimated** positions because
+home switches are not yet installed. The owner confirmed drivers were
+disconnected and flaps physically at zero before upload. Compiled and
+uploaded with verification to the Uno at `/dev/cu.usbmodem1201`
+(11,688 bytes flash, 542 bytes RAM). Serial readback showed `STARTING`,
+then `READY` about 10.1 seconds later, and `DONE` for `Y/T/E/I` display
+commands. No motor command was sent or physically tested.
+
+Added an optional camera bridge in `arduino/control_ui.py`, with pure
+command filtering in `arduino/camera_bridge.py`. `waste_sorter/__main__.py`
+only emits additional JSON scene events when launched with `--status-json`;
+the ordinary preview remains independent. The bridge shows yellow for
+one detected item/foreground region, red for two or more, and green for
+empty. Automatic sorting is **off by default**. When enabled, it accepts
+only a complete, stable, fresh (at most two seconds) event for exactly
+one detected box and one foreground region, with the manually confirmed
+step-count home position. Mixed/unsupported/unresolved/empty scenes do
+not actuate. A scene change after the event cancels a pending route, and
+sorting does not re-arm until the tray is empty. The user explicitly
+chose blocking at **two** detected items, stricter than the previous
+three-object demo profile. `config/small_portions_demo.json` still has
+no approved site rules, so a single uncertain item can only take the
+clearly marked `UNSURE → general` fallback; paper/recycling require
+reviewed mappings. The live model/default config have not changed.
+
+Validation: all 11 unit tests pass, including one-object filtering and
+stale-event rejection; Python syntax, Tk window construction, mocked
+camera-to-serial command sequence and `git diff --check` pass. The
+current camera model has low recorded recognition quality, so observed
+one-item count is not proof of a physically single item. No live-camera
+to-Arduino command or four-motor movement has been tested. The Python UI
+was opened for operator use; camera start, empty-tray calibration and
+automatic sorting still require explicit actions in that window.
+Next: observe the camera status path with an empty tray, then one and
+two separated objects; test motors uncoupled with small steps and stable
+5 V before enabling automatic motor commands; add calibrated home
+switches and reviewed Korean disposal rules before relying on green or
+paper/recycling decisions.
+
+## Indicator-only sketch reuploaded — 30 November
+
+At the owner's request, reuploaded `arduino/indicator_test/indicator_test.ino`
+to the detected Uno at `/dev/cu.usbmodem1201`. The owner confirmed both
+Flap-1 motor drivers and their external supply were disconnected. The
+indicator sketch configures only D2, D3, D12 and I²C A4/A5, and cannot
+process the motor control UI's commands. Its startup now prints
+`BOOT LCD/AMPEL TEST` before LCD initialization and sets an AVR Wire
+timeout to limit I²C bus stalls. The first upload gave no Serial readback
+although the owner saw cycling LCD text; the reason for that one readout
+failure was not established. Compile,
+upload and verification passed (7,764 bytes flash, 496 bytes RAM).
+Serial after reset reported `BOOT LCD/AMPEL TEST`, `LCD_OK I2C=0x27`,
+`PHASE GRUEN BEREIT`, `PHASE GELB ANALYSE`, `PHASE ROT WARTEN`. The owner
+confirmed the LCD text was cycling; this turn did not separately verify
+the LED colors visually. The main sorter sketch has been replaced on
+the Uno by this indicator-only test. For motor tests, upload
+`arduino/sorter_test/sorter_test.ino` again while drivers are disconnected,
+then power down, place flaps at physical zero, connect one driver at a
+time and follow [the pin/test plan](arduino/PINOUT.md).
+
+## Private model handoff — 30 November
+
+The owner chose a **private file transfer**, not a public GitHub upload.
+Prepared `weights/handoff/small_portions_model_2026-11-30.zip` on the
+training Mac (4,854,228 bytes). It contains the latest **experimental**
+checkpoint at `weights/small_portions_yolo26n.pt` and `MODEL_HANDOFF.md`.
+The checkpoint SHA-256 is
+`0a2390613b71599830902459077ee129db3496b53814164c0f1975070a8ffce8`,
+matching `docs/small_portions_metrics.json`. Archive integrity (`unzip -t`)
+and the embedded model hash were checked. Git ignores the archive and
+checkpoint; neither was committed, pushed, or uploaded as a public
+release. The live default model and camera software are unchanged.
+
+Transfer the archive by AirDrop or an agreed private file link. The
+teammate clones the repo, unzips it at repo root, verifies the hash, and
+uses the matching `config/small_portions_demo.json` only for supervised
+inspection. [Exact handoff commands](docs/model_transfer.md). The model
+has low recorded recognition quality and is not validated for sorting;
+recognition metrics must not be presented as sorting accuracy.
+
+## Four-driver Arduino test configuration — 30 November
+
+The owner confirmed the target hardware: **two 5-V 28BYJ-48 motors per
+flap, each with its own ULN2003 board**, for four motors and four drivers.
+The active Arduino main test sketch is `arduino/sorter_test/sorter_test.ino`;
+its traffic light and 16×2 I²C LCD were already integrated before this
+request. The sketch emits one step sequence per flap on D8–D11 (flap 1)
+and D4–D7 (flap 2). Each pair of drivers shares these input signals,
+with driver B's IN1–IN4 order reversed for opposite electrical rotation.
+Updated the sketch comments and manual for this four-driver configuration,
+and added [complete Uno pin and power map](arduino/PINOUT.md). The map also
+reserves A0 for a future flap-1 home switch and A1 for optional flap-2
+home sensing; **the current sketch does not read those pins**. The
+camera software remains separate and has not been changed.
+
+Validation: `arduino-cli compile --fqbn arduino:avr:uno --upload
+--verify --port /dev/cu.usbmodem1301 arduino/sorter_test` succeeded
+(11,156 bytes flash, 534 bytes RAM). The owner confirmed that all four
+motor drivers were disconnected before upload and that the LCD was
+disconnected at that time. Serial readback after Uno reset was
+`WARN LCD_NOT_FOUND -4`, `READY`, `POS 0 0`; display-only `Y` and `I`
+each returned `POS 0 0` and `DONE`. The same missing-device error was
+observed with the indicator-only sketch before the owner clarified
+that the LCD was unplugged. The main sketch was then on the Uno; the
+indicator-only test above has since replaced it. The main sketch's
+LCD output with the display reconnected, physical LED state and all
+four-motor motion remain untested. `git diff --check` passed; the local
+ignored `.vscode/arduino.json` now selects the active sketch for VS Code.
+The initial LED brightness test was accepted:
+yellow remained dimmer after swapping the red/yellow signal pins, so
+restore R to D2 and Y to D3 before the main test.
+
+The LCD is now reconnected and verified by the indicator-only test above.
+For the motor phase, with all power off, restore Ampel R to D2 and Y to
+D3, upload the main sketch while drivers are disconnected, and check
+that the LCD shows `READY`/angles without a warning; then power down and set
+both flaps to physical 0°; test each motor shaft uncoupled with small
+steps and verify the two shafts of each flap assist rather than fight;
+measure 5 V at all four drivers during movement; only then couple the
+shafts and test full sorting routes. Mount and calibrate a switch at
+horizontal before treating green as a verified home indication.
+
 ## Agreed indicator states and power guidance — 30 November
 
 The owner chose all three traffic-light colors: green = ready to sort,
@@ -18,8 +148,8 @@ closed flap.
 
 The owner supplied a product link for the traffic-light module, not motor
 driver photos. Green versus beige driver-board power remains unknown;
-compare chip labels and motor markings before making a claim. For three
-typical 5-V 28BYJ-48 motors, the existing regulated 5-V/2-A supply is a
+compare chip labels and motor markings before making a claim. For the
+current four typical 5-V 28BYJ-48 motors, the existing regulated 5-V/2-A supply is a
 starting point if it holds near 5 V at the drivers during movement. A
 regulated 5-V/3-A supply offers margin if replacing it; higher voltage is
 not appropriate for 5-V motors. An example is Mean Well GST18E05-P1J,
@@ -35,12 +165,10 @@ compilation, offscreen Tk window construction (`UI_OK 5`), mocked UI
 Uno on `/dev/cu.usbmodem1301` with verification, and read back over
 Serial: `LCD_OK I2C=0x27`, then `PHASE GRUEN BEREIT`,
 `PHASE GELB ANALYSE`, `PHASE ROT WARTEN`. The owner has not yet visually
-checked these new LCD labels. Main sorter sketch not uploaded or tested
-with the motors. The revised indicator-only sketch is on the Uno.
-Next: with the drivers disconnected upload the main sorter sketch,
-power down and position the flaps at physical zero
-before connecting drivers; measure driver supply voltage under motion and
-test both flap-2 shafts separately before coupling.
+checked these new LCD labels. At this stage, the indicator-only sketch
+was still on the Uno; the later main-sketch upload is recorded above.
+No motor movement has been tested. Measure driver supply voltage under
+motion and test both shafts of each flap separately before coupling.
 The supplied product link is for the Youmile traffic-light module, not
 the two motor driver boards. A secondary copy of its listing states
 25 mA for green, versus Arduino's 20 mA per I/O pin; current is unmeasured.
@@ -95,12 +223,9 @@ observation was that green and red are equally bright, with yellow dimmer.
 The code uses OUTPUT/HIGH
 for each LED with no PWM; differential LED forward voltage, built-in
 resistor values, wiring or a weak channel remain unmeasured possibilities.
-Next: with power off, swap one dim signal wire with red and repeat to
-see whether dimness follows the LED branch or Arduino pin/cable; if
-available, record module model and resistor markings. The earlier test
-sketch was replaced by the revised test described above; the manual motor
-UI will not work until
-`sorter_test/sorter_test.ino` is uploaded again.
+The later red/yellow pin-swap test found yellow still dimmer; the owner
+accepted the difference. Restore the original pin wiring before sorting.
+The main sketch has since replaced the indicator-only test on the Uno.
 [Test and restore instructions](arduino/README.md).
 
 ## Arduino indicators and LCD — 30 November
@@ -126,14 +251,13 @@ Validation: `arduino-cli compile --fqbn arduino:avr:uno
 arduino/sorter_test` passed with `hd44780` 1.3.2 (11,054 bytes flash,
 534 bytes global RAM). `arduino-cli board list` now detects an Arduino
 UNO on `/dev/cu.usbmodem1301`; this port may change after reconnecting.
-The main sorter sketch has not been uploaded; the separate indicator-only
-test above has been uploaded and read back over Serial.
+At the time of this validation the main sorter sketch had not yet been
+uploaded; the current upload and Serial result are recorded above.
 Real motor timing, power stability with the motor supply connected and
 the main sketch's physical status indications have not been verified.
-Next: resolve or accept the lamp's brightness difference, then upload
-the main sorter sketch with drivers disconnected. Power off, place the
-flaps at physical zero, connect the drivers, power on and retest each
-sorting sequence under load.
+The brightness difference has since been accepted and the main sketch
+uploaded with drivers disconnected. Follow the current four-driver test
+sequence above before moving any flap under load.
 
 ## Control UI launch fix — 24 November
 
@@ -251,7 +375,10 @@ On the original training machine:
 - `runs/waste_training/small_portions/`: model checkpoints, configuration, curves and epoch CSV.
 - `runs/small_portions_review/samples.jpg`: inspected contact sheet.
 
-A teammate can obtain the experimental checkpoint from the training-machine owner through an agreed transfer, or reproduce training. Image-specific source rights are incomplete; excluded images and source provenance are recorded. Do not publish the image collection.
+A teammate can obtain the experimental checkpoint from the training-machine
+owner through the [private handoff archive and instructions](docs/model_transfer.md),
+or reproduce training. Image-specific source rights are incomplete; excluded
+images and source provenance are recorded. Do not publish the image collection.
 
 Fresh setup, from the repository root:
 

@@ -13,6 +13,8 @@ def main():
     parser.add_argument('--weights', type=Path, help='Existing local YOLO detection checkpoint; no automatic download')
     parser.add_argument('--config', type=Path, default=Path('config/demo.json'))
     parser.add_argument('--device', default='cpu', help='cpu or mps (benchmark before using)')
+    parser.add_argument('--status-json', action='store_true',
+                        help='Emit scene state changes as JSON for the optional Arduino UI')
     args = parser.parse_args()
     cfg = json.loads(args.config.read_text())
     if not 0 <= cfg['candidate_threshold'] <= cfg['classification_threshold'] <= 1:
@@ -54,11 +56,14 @@ def main():
                          'in the OS privacy settings.')
     print('Camera opened:', int(cap.get(3)), 'x', int(cap.get(4)), 'FPS:', cap.get(5),
           'backend:', cap.getBackendName(), flush=True)
-    print('B: calibrate EMPTY tray; S: save image; Q: quit. Commands are demo events only.', flush=True)
+    print('B: calibrate EMPTY tray; S: save image; Q: quit. '
+          + ('Arduino UI status stream active.' if args.status_json else 'Commands are demo events only.'),
+          flush=True)
     gate = Gate(cfg)
     background = previous = None
     scene_revision = 0
     last_command = '-'
+    last_status_event = None
     sequence = 0
     session = time.strftime('%Y%m%d-%H%M%S')
     try:
@@ -129,11 +134,25 @@ def main():
             if time.monotonic()-started > cfg['max_gap_seconds']:
                 decision = Decision('WARNING_DETECTION', reason='Inference too slow; stale observation')
             shown, command = gate.update(decision, signature, time.monotonic())
+            status_event = (shown.status, shown.category, len(items), len(regions),
+                            complete, empty, background is not None, scene_revision)
+            if args.status_json and status_event != last_status_event:
+                print(json.dumps({'type': 'scene', 'status': shown.status,
+                                  'category': shown.category, 'detected_count': len(items),
+                                  'foreground_count': len(regions), 'complete': bool(complete),
+                                  'empty': bool(empty), 'calibrated': background is not None,
+                                  'scene_revision': scene_revision}),
+                      flush=True)
+                last_status_event = status_event
             if command:
                 sequence += 1
                 last_command = command
                 print(json.dumps({'event_id': f'{session}-{sequence}', 'status': shown.status,
-                                  'command': command, 'reason': shown.reason, 'demo_only': True}), flush=True)
+                                  'command': command, 'reason': shown.reason, 'demo_only': True,
+                                  'detected_count': len(items), 'foreground_count': len(regions),
+                                  'complete': bool(complete), 'empty': bool(empty),
+                                  'scene_revision': scene_revision,
+                                  'observed_at': time.monotonic()}), flush=True)
             view = frame.copy()
             cv2.rectangle(view,(x0,y0),(x1,y1),(255,200,0),2)
             for index,(item,(a,b,c,d)) in enumerate(zip(items,boxes),1):
@@ -157,7 +176,9 @@ def main():
             panel = np.zeros((165,w,3),np.uint8)
             lines = [f'DEMO | {shown.status} | category: {shown.category or "-"} | last event: {last_command}',
                      shown.reason[:130],
-                     'Uncertain classification defaults to GENERAL.' if shown.status=='UNSURE' else 'No hardware connected. Foreground completeness is heuristic.',
+                     'Uncertain classification defaults to GENERAL.' if shown.status=='UNSURE' else
+                     'Optional Arduino UI bridge; foreground count is heuristic.' if args.status_json else
+                     'No hardware connected. Foreground completeness is heuristic.',
                      'B: EMPTY tray calibration | S: save | Q: quit | '+('YOLO loaded' if model else 'CAMERA ONLY - no recognition model')]
             if background is None:
                 lines[1] = 'Clear the marked tray, remove hands, then press B.'

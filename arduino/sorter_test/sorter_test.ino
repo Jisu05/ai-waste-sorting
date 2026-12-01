@@ -1,10 +1,12 @@
-// Manual sorting-bin hardware test. No camera/AI connection.
-// Each 28BYJ-48 motor needs its own ULN2003 driver and an external 5 V supply.
-// Flap 1: IN1..IN4 -> D8,D9,D10,D11.
-// Flap 2, first driver:  IN1..IN4 -> D4,D5,D6,D7.
-// Flap 2, second driver: IN1..IN4 -> D7,D6,D5,D4 (opposite rotation).
-// Share supply ground with Arduino GND. Never join motor output pins.
-// Check both shafts' directions before connecting them mechanically.
+// Sorting-bin controller. Camera commands arrive only through the separate Python UI.
+// Four 5 V 28BYJ-48 motors: each has its own ULN2003 driver and motor plug.
+// Flap 1, driver A: IN1..IN4 -> D8,D9,D10,D11.
+// Flap 1, driver B: IN1..IN4 -> D11,D10,D9,D8 (opposite shaft rotation).
+// Flap 2, driver A: IN1..IN4 -> D4,D5,D6,D7.
+// Flap 2, driver B: IN1..IN4 -> D7,D6,D5,D4 (opposite shaft rotation).
+// Each flap's two drivers share only Arduino input signals, never outputs.
+// All four drivers use an external 5 V supply; share its GND with Arduino.
+// Test both shafts of each flap uncoupled before connecting them mechanically.
 // At every reset the current shaft positions are ASSUMED to be 0 degrees.
 // Traffic light (common GND, built-in resistors): red D2, yellow D3, green D12.
 // 16x2 I2C LCD: SDA A4, SCL A5, GND GND, VCC 5V if the module is 5V-rated.
@@ -20,6 +22,8 @@ const int NUDGE_STEPS = 10;
 const int FLAP1_LIMIT = 90;
 const int FLAP2_LIMIT = 30;
 const unsigned long POSITION_INTERVAL_MS = 80;
+const unsigned long STARTUP_MS = 10000;
+const unsigned long DOT_INTERVAL_MS = 400;
 const byte LED_RED = 2;
 const byte LED_YELLOW = 3;
 const byte LED_GREEN = 12;
@@ -50,11 +54,27 @@ hd44780_I2Cexp lcd;  // detects common I2C backpack address and pin mapping
 bool lcdReady = false;
 bool stopRequested = false;
 unsigned long lastPositionMs = 0;
+unsigned long startupMs = 0;
+unsigned long lastDotFrame = ~0UL;
+bool starting = true;
 
-enum IndicatorState { IDLE, ANALYSIS, MOVING, OPEN, FAULT };
+enum IndicatorState { IDLE, ANALYSIS, MOVING, OPEN, TOO_MUCH, FAULT };
+
+void showStartingFrame(byte dots) {
+  digitalWrite(LED_RED, HIGH);
+  digitalWrite(LED_YELLOW, LOW);
+  digitalWrite(LED_GREEN, LOW);
+  if (!lcdReady) return;
+  lcd.setCursor(0, 0);
+  lcd.print(F("Starting"));
+  for (byte i = 0; i < 3; i++) lcd.print(i < dots ? '.' : ' ');
+  lcd.print(F("    "));
+  lcd.setCursor(0, 1);
+  lcd.print(F("Please wait     "));
+}
 
 void showState(IndicatorState state, const __FlashStringHelper *label) {
-  digitalWrite(LED_RED, (state == MOVING || state == OPEN || state == FAULT) ? HIGH : LOW);
+  digitalWrite(LED_RED, (state == MOVING || state == OPEN || state == TOO_MUCH || state == FAULT) ? HIGH : LOW);
   digitalWrite(LED_YELLOW, state == ANALYSIS ? HIGH : LOW);
   digitalWrite(LED_GREEN, state == IDLE ? HIGH : LOW);
   if (!lcdReady) return;
@@ -68,7 +88,15 @@ void showState(IndicatorState state, const __FlashStringHelper *label) {
   lcd.print(label);
   lcd.setCursor(0, 1);
   if (state == MOVING) {
-    lcd.print(F("MOTOR LAEUFT"));
+    lcd.print(F("PLEASE WAIT"));
+    return;
+  }
+  if (state == ANALYSIS) {
+    lcd.print(F("BEING ANALYSED"));
+    return;
+  }
+  if (state == TOO_MUCH) {
+    lcd.print(F("ONE ITEM ONLY"));
     return;
   }
   lcd.print(F("F1:"));
@@ -217,18 +245,43 @@ void setup() {
   pinMode(LED_RED, OUTPUT);
   pinMode(LED_YELLOW, OUTPUT);
   pinMode(LED_GREEN, OUTPUT);
+  digitalWrite(LED_RED, HIGH);
   applyPhase(m1);    // flap 1 keeps holding at its assumed zero
   releaseMotor(m2);  // flap 2 has no holding torque at zero
   Serial.begin(9600);
+  Wire.setWireTimeout(25000, true);
   int lcdStatus = lcd.begin(LCD_COLS, LCD_ROWS);
   lcdReady = (lcdStatus == 0);
-  if (!lcdReady) Serial.println(F("WARN LCD_NOT_FOUND"));
-  showState(IDLE, F("READY"));
-  Serial.println(F("READY"));
+  if (!lcdReady) {
+    Serial.print(F("WARN LCD_NOT_FOUND "));
+    Serial.println(lcdStatus);
+  }
+  startupMs = millis();
+  showStartingFrame(0);
+  Serial.println(F("STARTING"));
   publishPosition(true);
 }
 
 void loop() {
+  if (starting) {
+    unsigned long elapsed = millis() - startupMs;
+    if (elapsed >= STARTUP_MS) {
+      starting = false;
+      showState(IDLE, F("READY"));
+      Serial.println(F("READY"));
+      publishPosition(true);
+    } else {
+      unsigned long frame = elapsed / DOT_INTERVAL_MS;
+      if (frame != lastDotFrame) {
+        showStartingFrame(frame % 4);
+        lastDotFrame = frame;
+      }
+      while (Serial.available() > 0) {
+        if (Serial.read() == '?') Serial.println(F("STARTING"));
+      }
+      return;
+    }
+  }
   if (Serial.available() == 0) return;
   char c = Serial.read();
   if (c == '\n' || c == '\r') return;
@@ -249,9 +302,13 @@ void loop() {
   switch (c) {
     case 'Y': case 'y':
     case 'I': case 'i':
+    case 'T': case 't':
+    case 'E': case 'e':
       if (!atHome()) { reject(F("NOT_HOME")); return; }
-      showState((c == 'Y' || c == 'y') ? ANALYSIS : IDLE,
-                (c == 'Y' || c == 'y') ? F("ANALYSE") : F("READY"));
+      if (c == 'Y' || c == 'y') showState(ANALYSIS, F("TRASH IS"));
+      else if (c == 'T' || c == 't') showState(TOO_MUCH, F("TOO MUCH TRASH"));
+      else if (c == 'E' || c == 'e') showState(FAULT, F("CHECK WASTE"));
+      else showState(IDLE, F("READY"));
       publishPosition(true);
       Serial.println(F("DONE"));
       return;
@@ -261,11 +318,11 @@ void loop() {
       if (!atHome()) { reject(F("NOT_HOME")); return; }
       Serial.println(F("BUSY"));
       if (c == 'P' || c == 'p') {
-        showState(MOVING, F("PAPER"));
+        showState(MOVING, F("SORTING PAPER"));
         completed = moveBoth(90, FLAP2_ANGLE) && holdOpen() && moveBoth(0, 0);
       } else {
         int angle = (c == 'G' || c == 'g') ? 90 : -90;
-        showState(MOVING, (c == 'G' || c == 'g') ? F("GENERAL") : F("RECYCLING"));
+        showState(MOVING, (c == 'G' || c == 'g') ? F("SORTING GENERAL") : F("SORTING RECYCLE"));
         completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       }
       break;

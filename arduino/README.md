@@ -1,37 +1,35 @@
 # Manueller Arduino-Test für die Sortierklappen
 
-Der neue, direkt in der Arduino IDE öffnende Sketch liegt in
+Der aktive, direkt in der Arduino IDE öffnende Arduino-Sketch liegt in
 `sorter_test/sorter_test.ino`. Die beiden älteren Dateien im Ordner `arduino/`
-bleiben als unveränderte Versuchsstände erhalten. Dieser Test hat **keine
-Verbindung zur Kamera oder KI-Entscheidung**; die Buttons betätigen die Klappen
-unmittelbar.
+bleiben als unveränderte Versuchsstände erhalten. Die Buttons betätigen die
+Klappen direkt; die optionale Kamera-Verknüpfung in `control_ui.py` muss im
+Fenster gestartet werden. Die vollständige [Pinbelegung für vier Motoren, Ampel und
+LCD](PINOUT.md) ist als eigene Übersicht dokumentiert.
 
-## Zwei Motoren an Flap 2
+## Je zwei Motoren an beiden Flaps
 
 Die Beschreibung gilt für die vorhandenen **5-V-28BYJ-48-Motoren mit
 ULN2003-Treiberplatinen**. Jeder Motor braucht eine eigene Platine und steckt
 mit seinem unveränderten fünfpoligen Motorstecker in **seiner** Platine. Nur
-die vier **IN-Eingänge** der beiden Flap-2-Platinen teilen sich Arduino-Pins:
+die vier **IN-Eingänge** der beiden Platinen einer Klappe teilen sich
+Arduino-Pins. Flap 1 verwendet D8–D11, Flap 2 D4–D7. Bei der gegenüberliegenden
+Platine ist die Reihenfolge jeweils umgekehrt; die genaue Zuordnung steht
+in [PINOUT.md](PINOUT.md).
 
-| Arduino | Flap 2: bisherige Platine | Flap 2: neue Platine |
-| --- | --- | --- |
-| D4 | IN1 | IN4 |
-| D5 | IN2 | IN3 |
-| D6 | IN3 | IN2 |
-| D7 | IN4 | IN1 |
-
-Flap 1 bleibt IN1→D8, IN2→D9, IN3→D10, IN4→D11. Alle drei Treiberplatinen
-bekommen +5 V und GND aus einem **externen, ausreichend belastbaren
+Alle vier Treiberplatinen bekommen +5 V und GND aus einem **externen,
+ausreichend belastbaren
 5-V-Netzteil**; das Netzteil-GND wird zusätzlich mit Arduino-GND verbunden.
 Das vorhandene 2-A-Netzteil ist ein sinnvoller Ausgangspunkt, sofern seine
 5 V unter Last stabil bleiben. Die Motoren nicht aus Arduino-I/O-Pins oder
-dem USB-Anschluss speisen. Die Ausgänge der beiden Treiberplatinen **nicht**
+dem USB-Anschluss speisen. Die Ausgänge der Treiberplatinen **nicht**
 zusammenschalten und den fünfpoligen Motorstecker **nicht umdrehen**.
 
 Die Farbe der ULN2003-Platine sagt nichts über die Motorleistung aus. Für
 einen Vergleich der grünen und beigen Platine sind die Chip-Aufschriften und
-die Beschriftung beider Motoren nötig. Ein geregeltes **5-V-/2-A-Netzteil**
-reicht für drei typische 5-V-28BYJ-48 als Ausgangspunkt; falls ein neues
+die Beschriftung der Motoren nötig. Das vorhandene geregelte
+**5-V-/2-A-Netzteil** kann für vier typische 5-V-28BYJ-48 ausreichen,
+sofern die Spannung bei gleichzeitiger Bewegung stabil bleibt; falls ein neues
 Netzteil gekauft wird, bietet ein geregeltes **5-V-/3-A-Netzteil** Reserve,
 zum Beispiel ein [Mean Well GST18E05-P1J](https://www.meanwell.com/Upload/PDF/GST18E/GST18E-SPEC.PDF)
 mit passender Buchse/Adapter und
@@ -41,13 +39,14 @@ nahe 5 V, bringt mehr Stromreserve allein keine zusätzliche Motorkraft;
 dann Leichtgängigkeit, Ausrichtung und tatsächliche Motordaten prüfen.
 
 Die vertauschte IN-Reihenfolge kehrt die elektrische Schrittrichtung des
-zweiten Motors um. Ob die Flap dadurch tatsächlich von beiden Seiten in
-dieselbe Richtung bewegt wird, hängt von der Montage ab: **beide Wellen
-zuerst ohne mechanische Kopplung mit kleinen Schritten testen**. Falls die
-Richtung falsch ist, den neuen Treiber IN1→D4, IN2→D5, IN3→D6, IN4→D7
-anschließen. Bei gemeinsam genutzten Pins sind die beiden Flap-2-Motoren
-nicht unabhängig korrigierbar. Verspannung, ungleiche Getriebestellung oder
-ein schwaches Netzteil können beide Motoren gegeneinander arbeiten lassen.
+zweiten Motors **jeder** Klappe um. Ob die Flap dadurch tatsächlich von beiden
+Seiten in dieselbe Richtung bewegt wird, hängt von der Montage ab: **beide
+Wellen jeder Klappe zuerst ohne mechanische Kopplung mit kleinen Schritten
+testen**. Falls die Richtung falsch ist, die Eingänge von Treiber B wie
+Treiber A anschließen. Bei gemeinsam genutzten Pins sind die beiden Motoren
+einer Klappe nicht unabhängig korrigierbar. Verspannung, ungleiche
+Getriebestellung oder ein schwaches Netzteil können beide Motoren
+gegeneinander arbeiten lassen.
 Flap leichtgängig ausrichten und unter Last beobachten; ein stärkerer,
 passender Motor samt Treiber kann die bessere mechanische Lösung sein.
 
@@ -72,27 +71,27 @@ Für das vierpolige I²C-Modul unter dem 16×2-LCD:
 | SDA | A4 (auch als SDA beschriftet) |
 | SCL | A5 (auch als SCL beschriftet) |
 
-Die drei Motorplatinen behalten D4–D11 und ihre **externe** 5-V-Versorgung.
+Die vier Motorplatinen behalten D4–D11 und ihre **externe** 5-V-Versorgung.
 Alle GND-Leitungen müssen verbunden sein. Das LCD kann bei passender
 5-V-Nennspannung aus dem Uno-5V-Pin versorgt werden; die Motoren nicht.
 Externe Motor-5V nicht zusätzlich mit dem Uno-5V-Pin verbinden. D0/D1
 bleiben für die USB-Seriell-Verbindung frei. Ein zweiter Arduino ist für
 diese Belegung nicht erforderlich. [Uno-R3-Pinplan](https://docs.arduino.cc/static/c57a658e0f7afad334f6f73e82dfd83d/A000066-full-pinout.pdf).
 
-**Grün** bedeutet: Arduino bereit und beide *Schrittzähler* bei 0.
-**Gelb** bedeutet: Analyseanzeige, manuell mit dem UI-Button oder dem
-seriellen Befehl `Y` aktiviert. `I` setzt die Anzeige wieder auf bereit;
-beide Befehle erfordern Schrittzähler 0/0. **Rot** bedeutet: Klappe bewegt
-sich oder steht laut Schrittzähler außerhalb der Grundstellung, Stopp oder
-Fehler. Nach erfolgreicher Rückfahrt auf 0/0 wird die Anzeige wieder grün.
-Die erste LCD-Zeile
-zeigt diesen Zustand bzw. den laufenden Sortierablauf; die zweite
-zeigt im Stillstand `F1` und `F2` als berechnete Winkel; während der
-Bewegung steht dort `MOTOR LAEUFT`. LCD-Schreibzugriffe finden nur
-vor oder nach Bewegungen statt, damit sie die Schrittfolge nicht
-verlangsamen. Nach einem Reset ist die angezeigte 0°-Stellung **nicht
-physisch geprüft**. Die gelbe Analyseanzeige startet keine Kamera/KI und
-reagiert derzeit nicht automatisch auf deren Ergebnisse.
+**Rot** und `Starting` mit animierten Punkten erscheinen zehn Sekunden
+lang nach dem Start; in dieser Zeit werden keine Motorbefehle angenommen.
+Anschließend zeigt **Grün** `READY`, solange beide *Schrittzähler* bei 0
+sind. **Gelb** ist die Analyseanzeige (`Y`), auf dem LCD `TRASH IS` /
+`BEING ANALYSED`. Das Ampelmodul besitzt keine orange LED. **Rot** zeigt
+`TOO MUCH TRASH` bei mindestens zwei erkannten Objekten/Regionen (`T`),
+`CHECK WASTE` bei anderen Kamerafehlern (`E`) sowie jeden Sortierablauf,
+Stopp oder einen Fehler. `I` setzt die Anzeige bei Zählerstand 0/0 auf
+`READY`. Beim Sortieren steht `SORTING ...` / `PLEASE WAIT` auf dem LCD.
+Nach erfolgreicher Rückfahrt auf Zählerstand 0/0 wird die Anzeige grün.
+Die Winkel im Stillstand sind aus Schritten berechnet, **nicht gemessen**;
+ohne Referenzschalter ist die physische 0°-Stellung nach Reset oder
+Schrittverlust nicht bestätigt. LCD-Schreibzugriffe finden nur vor oder
+nach Motorbewegungen statt.
 
 Der Sketch verwendet die Bibliothek
 [`hd44780`](https://github.com/duinoWitchery/hd44780) mit
@@ -105,8 +104,12 @@ arduino-cli lib install 'hd44780@1.3.2'
 
 In der Arduino IDE kann stattdessen im Library Manager nach
 `hd44780` gesucht werden. Falls das LCD beim Start nicht erkannt wird,
-sendet der Sketch `WARN LCD_NOT_FOUND` über Serial; Motoren und Ampel
-bleiben verwendbar. Bei dunklen oder leeren Zeichen auch den
+sendet der Sketch `WARN LCD_NOT_FOUND <Fehlercode>` über Serial; Motoren
+und Ampel bleiben verwendbar. `-4` bedeutet, dass kein I²C-Gerät
+gefunden wurde. Beim Haupt-Sketch-Upload am 30. November war das LCD
+laut Besitzer abgesteckt; diese Meldung ist deshalb erwartet. LCD nur
+bei ausgeschalteter Versorgung wieder anschließen und den Uno neu
+starten. Bei dunklen oder leeren Zeichen auch den
 Kontrastregler am I²C-Modul prüfen.
 
 ### Reiner LCD-/Ampeltest ohne Motorsteuerung
@@ -117,19 +120,19 @@ ermitteln und den Test hochladen (Port ggf. anpassen):
 
 ```bash
 arduino-cli compile --fqbn arduino:avr:uno --upload --verify \
-  --port /dev/cu.usbmodem1301 arduino/indicator_test
+  --port /dev/cu.usbmodem1201 arduino/indicator_test
 ```
 
 Das LCD soll `LCD/AMPEL TEST` und nacheinander `GRUEN BEREIT`,
 `GELB ANALYSE`, `ROT WARTEN` zeigen; jeweils nur die gleichnamige LED
 leuchtet zwei Sekunden lang. Im Serial Monitor bei **9600 Baud**
-erscheinen `LCD_OK I2C=0x..` und `PHASE ...`. Am 30. November 2026
+erscheinen `BOOT LCD/AMPEL TEST`, `LCD_OK I2C=0x..` und `PHASE ...`.
+Ein I²C-Timeout begrenzt Wartezeiten bei einem gestörten Bus. Am 30. November 2026
 meldete der angeschlossene Uno nach verifiziertem Upload
 `LCD_OK I2C=0x27` und `PHASE GRUEN BEREIT`, `PHASE GELB ANALYSE`,
-`PHASE ROT WARTEN`. Der Besitzer hat die neuen Texte noch nicht visuell
-bestätigt. Bei der vorherigen Testversion bestätigte er, dass LCD und alle drei
-Farben sichtbar sind. Nach erneuter Beobachtung wirken Grün und Rot
-gleich hell, Gelb dunkler.
+`PHASE ROT WARTEN`. Beim erneuten Test bestätigte der Besitzer, dass der
+LCD-Text wechselt. Aus dem vorherigen Farbtest sind alle drei LEDs als
+funktionsfähig bekannt; Grün und Rot wirkten gleich hell, Gelb dunkler.
 Der Test schaltet jeden Ausgang mit `digitalWrite(HIGH)` voll ein und
 verwendet kein PWM. Eine mögliche Ursache sind unterschiedliche
 LED-Flussspannungen oder Widerstandswerte auf dem Modul; ohne Messung
@@ -149,10 +152,12 @@ einen zusätzlichen Vorwiderstand (z. B. 100 Ω in der grünen Signalleitung)
 einsetzen. Das kann Grün etwas dunkler machen; falls Helligkeit wichtig ist,
 den LED-Zweig über einen geeigneten Transistor statt direkt über D12 treiben.
 
-Solange dieser Test-Sketch auf dem Uno läuft, funktioniert
+Wenn dieser reine Test-Sketch auf dem Uno läuft, funktioniert
 `control_ui.py` nicht: Der Test verarbeitet keine Flap-Befehle. Vor dem
 Motorbetrieb bei noch abgesteckten Treibern wieder
-`sorter_test/sorter_test.ino` hochladen. Danach USB und Motorversorgung
+`sorter_test/sorter_test.ino` hochladen. Der Haupt-Sketch wurde am
+30. November 2026 nach dem erneuten LCD-Test bei abgesteckten Treibern
+hochgeladen und verifiziert. Nach dem Upload USB und Motorversorgung
 ausschalten, die Klappen physisch auf 0° stellen und erst dann die
 Treiber verbinden. Strom anschließend wieder einschalten.
 
@@ -201,11 +206,13 @@ wiederhergestellt werden:
    Monitor vor dem Verbinden schließen, da nur
    ein Programm den Port öffnen kann.
 4. Im Fenster den seriellen Port wählen und verbinden. Ein Uno kann dabei
-   neu starten. Nach `READY` und `POS` die echte 0°-Startlage prüfen und
+   neu starten. Erst nach ungefähr zehn Sekunden erscheinen `READY` und
+   `POS`; dann die echte 0°-Startlage prüfen und
    das Kontrollkästchen bestätigen; dann werden die Bewegungsbuttons aktiv.
 
-`Analyse (gelb, nur Anzeige)` und `Bereit (grün)` schalten den angezeigten
-Zustand um, ohne einen Motor oder die Kamera zu starten. Beide Buttons
+`Analyse (gelb)`, `Bereit (grün)`, `Zu viel Müll (rot)` und `Fehler (rot)`
+schalten den angezeigten Zustand um, ohne einen Motor oder die Kamera zu
+starten. Diese Buttons
 erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
 Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
 
@@ -218,6 +225,38 @@ fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel 
 eine laufende Schrittfolge an; anschließend müssen die Klappen kontrolliert
 und gegebenenfalls einzeln zurückgefahren werden.
 
+## Optionaler Kamera-Testmodus
+
+Nach `READY` und Bestätigung der echten 0°-Stellung im Steuerfenster auf
+**Kamera starten** drücken. Das Kamerafenster erscheint separat. Die leere
+Ablage freiräumen und dort mit **B** kalibrieren; mit **Q** wird die
+Kamera beendet. Das Steuerfenster übersetzt Kamerastatus in Ampelfarben:
+eine erkannte Sache/Region → Gelb, mindestens zwei erkannte Sachen oder
+Vordergrundregionen → Rot mit `TOO MUCH TRASH`, leere Ablage → Grün.
+Weitere blockierte Kameraentscheidungen zeigen Rot mit `CHECK WASTE`.
+Die manuelle Motorbedienung ist während des Kameramodus deaktiviert;
+**Stopp** bleibt für eine laufende Bewegung verfügbar.
+
+**Automatisch sortieren (Test)** ist beim Start ausgeschaltet. Nur wenn
+es aktiv angehakt ist, leitet die UI ein stabiles Kameraereignis an den
+Uno weiter. Erforderlich sind genau **eine** erkannte Box, genau **eine**
+Vordergrundregion, ein vollständiger stabiler Kameraentscheid, bestätigte
+0°-Startstellung und freie Motorsteuerung. Gemischter Müll, mehrfache oder
+unvollständige Erkennung, leere Szenen und bekannte Sonderabfälle lösen
+keinen Motorbefehl aus. Nach einem Sortierbefehl bleibt die Kamera bis zur
+vollständig geleerten Ablage gesperrt. Grün nach der Rückfahrt bezieht
+sich derzeit nur auf die Schrittzähler.
+
+Der verwendete lokale Checkpoint `weights/small_portions_yolo26n.pt` ist
+**experimentell**. `config/small_portions_demo.json` enthält derzeit
+keine freigegebenen Entsorgungsregeln (`site_verified: false`): Ein
+vollständig erkanntes Einzelobjekt kann nur als `UNSURE → General`
+sortiert werden. Paper/Recycling-Automatik erfordert zuerst geprüfte
+Regeln und passende Modellklassen. Die Erkennung kann Gegenstände
+übersehen; „eins erkannt“ beweist nicht, dass wirklich nur einer in der
+Ablage liegt. Den Test daher beaufsichtigen und nur mit leichter Last
+starten. Der normale Kamerabefehl ohne `--status-json` bleibt unverändert.
+
 Die Nullpunkt-Buttons **bewegen keine Klappe**: sie setzen nur den jeweiligen
 Schrittzähler auf 0. Nur benutzen, wenn die echte Stellung geprüft wurde.
 Auch nach Arduino-Reset gilt die aktuelle Stellung ungeprüft als 0°.
@@ -229,7 +268,8 @@ mechanischen Endschalter; die Softwaregrenzen von ±90° bzw. ±30° beziehen
 sich nur auf den angenommenen Nullpunkt.
 
 Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
-`I` = Bereitanzeige, `1/2/0` = Flap 1 direkt,
+`T` = zu viel Müll, `E` = Fehler, `I` = Bereitanzeige,
+`1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet

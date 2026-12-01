@@ -1,6 +1,6 @@
 # Multi-object classification architecture and evaluation
 
-Revised **2026-11-09** for single-mechanism, multi-item sorting. This is a research/design proposal, not an implemented or experimentally validated system. No Arduino communication or servo control is included.
+Revised **2026-11-09** for single-mechanism, multi-item sorting. This is a research/design proposal, not an implemented or experimentally validated system. A separate [supervised Arduino bench bridge](../arduino/README.md) was added on 2026-11-30; it accepts at most one detected item and does not implement the full multi-item contract below.
 
 ## Operating contract
 
@@ -112,7 +112,7 @@ Immediately before authorizing, obtain a **new** frame after the stability windo
 
 Latch after a single event until sustained verified emptiness (configured empty-reset duration). Removal of one item or insertion of another after emission does not re-arm; ask for full clearance. Before emission, an observed change cancels the candidate and starts a new stability window only after all objects are freshly accounted for. Camera interruption disarms and requires verified clearance; tracker reset is not clearance. A retry button cannot bypass the latch, stability or detection checks.
 
-A future actuator adapter must revalidate event freshness/presentation and accept only the three command strings, never raw status text. No such adapter is implemented here. Camera rechecking has latency and cannot guarantee that nothing changes after the frame; future unattended hardware needs access interlocking or equivalent controlled presentation.
+A future deployment actuator adapter must revalidate event freshness/presentation and accept only the three command strings, never raw status text. The optional bench bridge checks one detected box, one foreground region, complete stable events and the manually confirmed step-count home position; it does not validate physical home, rule correctness or event expiry. Camera rechecking has latency and cannot guarantee that nothing changes after the frame; future unattended hardware needs access interlocking or equivalent controlled presentation.
 
 ## UI and event schema
 
@@ -209,7 +209,7 @@ Use confidence intervals based on independent objects/presentations; repeated vi
 
 For a **supervised classroom classification demo**, target accepted-decision error ≤2% with coverage ≥70% on the supported whitelist, macro-F1 ≥0.90 for object recognition, and p95 capture-to-decision ≤1.5 seconds. Require zero observed special-item, empty-scene, mixed-category and unresolved-occlusion accepted commands and zero repeated events in the defined challenge suite. Publish uncertainty intervals and per-class counts even if these targets are met. These are proposed engineering goals, not literature-derived guarantees; failure means narrow the whitelist or improve data and retest with a new locked set.
 
-Any future unattended actuator deployment needs its own hazard analysis and broader evidence; passing this research prototype protocol does not establish that deployment is safe. The current deliverable is classification research only.
+Any future unattended actuator deployment needs its own hazard analysis and broader evidence; passing this research prototype protocol does not establish that deployment is safe. The optional supervised Arduino bench bridge is a hardware experiment, not validation of unattended sorting.
 
 
 ## Multi-object evaluation extension

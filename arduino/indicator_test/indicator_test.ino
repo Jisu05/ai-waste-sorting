@@ -46,6 +46,9 @@ void setup() {
   digitalWrite(LED_GREEN, LOW);
 
   Serial.begin(9600);
+  Serial.println(F("BOOT LCD/AMPEL TEST"));
+  // Keep a miswired or disconnected I2C bus from blocking the test forever.
+  Wire.setWireTimeout(25000, true);
   int status = lcd.begin(16, 2);
   lcdReady = (status == 0);
   if (lcdReady) {
