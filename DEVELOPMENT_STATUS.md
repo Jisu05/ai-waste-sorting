@@ -3,6 +3,36 @@
 Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Round 2 experiment: AI Hub beer cans added — 1 December
+
+Branch `aihub-cans-round2` (Jisu05 fork, Windows laptop, CPU training).
+Details and reproduction: [docs/10_aihub_round2.md](docs/10_aihub_round2.md).
+
+New scripts: `scripts/prepare_aihub.py` reads AI Hub "생활 폐기물 이미지"
+download tars directly, keeps 1–3-object images, maps `(CLASS, DETAILS)` to
+the ten recognition classes (cartons and ceramic cups explicitly to
+`needs_review`) and splits by AI Hub object folder;
+`scripts/combine_datasets.py` hard-links prepared datasets without
+re-splitting. `requirements.txt` now lists `pyyaml` (no longer pulled in by
+Ultralytics 8.4.222; `prepare_taco.py` failed without it).
+
+Data: TACO small portions reproduced exactly (434/68/150) plus AI Hub
+Training beer cans (300 train images from 150 objects, 60 val, 60 test).
+Only cans had both images and labels; other downloads were Validation images
+without their labels, or ceramic cups. AI Hub data must not be redistributed;
+all data and runs are local in `C:\Users\lucys\waste_data`, outside Git and
+OneDrive.
+
+Results (val only, test untouched; same evaluation for both models):
+TACO val mAP@50 0.197 → 0.221, recall 0.160 → 0.153 (68 images; within
+noise); AI Hub cans val precision 0.31 → 0.98, mAP@50 0.67 → 0.97
+(in-domain, not C920e). `needs_review` recall fell 0.153 → 0.087. The round-2
+checkpoint (SHA-256 `48995ceb…66f66`) is experimental and local; the live
+default model is unchanged.
+
+Next: add AI Hub disposable cups (`페트병/일회용음료수잔`), coffee cans, paper,
+PET bottles and containers; retrain as round 3; collect C920e holdout scenes.
+
 ## Arduino startup and optional camera bridge — 30 November
 
 At the owner's request, the active Uno sketch now holds **red** for ten
