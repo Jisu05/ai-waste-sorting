@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from .decision import Item, Decision, Gate, assess, VALID
+from .decision import Item, Decision, Gate, Voter, assess, VALID
 
 
 def main():
@@ -12,7 +12,7 @@ def main():
     parser.add_argument('--camera', type=int, default=0)
     parser.add_argument('--weights', type=Path, help='Existing local YOLO detection checkpoint; no automatic download')
     parser.add_argument('--config', type=Path, default=Path('config/demo.json'))
-    parser.add_argument('--device', default='cpu', help='cpu or mps (benchmark before using)')
+    parser.add_argument('--device', default='cpu', help='cpu, mps, or 0 for the first CUDA GPU (benchmark before using)')
     parser.add_argument('--status-json', action='store_true',
                         help='Emit scene state changes as JSON for the optional Arduino UI')
     args = parser.parse_args()
@@ -34,8 +34,11 @@ def main():
         model = YOLO(str(args.weights))
         if model.task != 'detect':
             parser.error('Use a detection checkpoint, not a whole-image classifier')
-    backend = cv2.CAP_AVFOUNDATION if sys.platform == 'darwin' else cv2.CAP_ANY
+    # DirectShow opens the C920e quickly on Windows and honours MJPG 1280x720.
+    backend = {'darwin': cv2.CAP_AVFOUNDATION, 'win32': cv2.CAP_DSHOW}.get(sys.platform, cv2.CAP_ANY)
     cap = cv2.VideoCapture(args.camera, backend)
+    if sys.platform == 'win32':
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     if not cap.isOpened():
@@ -45,6 +48,8 @@ def main():
           + ('Arduino UI status stream active.' if args.status_json else 'Commands are demo events only.'),
           flush=True)
     gate = Gate(cfg)
+    voter = Voter(cfg.get('vote_frames', 10))
+    locked = False
     background = previous = None
     scene_revision = 0
     last_command = '-'
@@ -59,8 +64,9 @@ def main():
                 raise RuntimeError('Camera read failed; disarmed. Restart and clear tray.')
             started = time.monotonic()
             h, w = frame.shape[:2]
-            # Fixed central tray; objects must be entirely inside it.
-            x0, y0, x1, y1 = int(w*.15), int(h*.12), int(w*.85), int(h*.88)
+            # Fixed tray region (fractions of the frame, config 'roi'); objects must be entirely inside it.
+            rx0, ry0, rx1, ry1 = cfg.get('roi', (.15, .12, .85, .88))
+            x0, y0, x1, y1 = int(w*rx0), int(h*ry0), int(w*rx1), int(h*ry1)
             crop = frame[y0:y1, x0:x1]
             gray = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), (9,9), 0)
             motion = previous is not None and np.mean(cv2.absdiff(gray, previous)) / 255 > cfg['motion_threshold']
@@ -78,10 +84,11 @@ def main():
             if model is not None:
                 result = model.predict(crop, conf=cfg['candidate_threshold'], device=args.device,
                                        imgsz=640, max_det=cfg['max_objects']+1, verbose=False)[0]
-                for box in result.boxes:
-                    label = result.names[int(box.cls.item())]
-                    score = float(box.conf.item())
-                    coords = tuple(map(int, box.xyxy[0].tolist()))
+                raw = [(tuple(map(int, box.xyxy[0].tolist())), result.names[int(box.cls.item())],
+                        float(box.conf.item())) for box in result.boxes]
+                # Labels flicker between frames; vote over still frames and hold until motion.
+                voted, locked = voter.update(raw, motion)
+                for coords, label, score in voted:
                     destination = cfg['rules'].get(label) if cfg['site_verified'] else None
                     items.append(Item(label, score, destination, label in cfg['unsupported_labels']))
                     boxes.append(coords)
@@ -154,7 +161,7 @@ def main():
                 for row,text in enumerate(labels):
                     cv2.putText(view,text,(left+8,top+19+row*23),cv2.FONT_HERSHEY_SIMPLEX,.55,color,1,cv2.LINE_AA)
             cv2.rectangle(view,(0,0),(w,59),(20,20,20),-1)
-            cv2.putText(view,f'LIVE | {shown.status} | sorting category: {shown.category or "-"}',
+            cv2.putText(view,('LOCKED' if locked else 'VOTING')+f' | {shown.status} | sorting category: {shown.category or "-"}',
                         (12,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),1,cv2.LINE_AA)
             hint = shown.reason if background is not None else 'Recognition live. Clear tray and press B to enable sorting decisions.'
             cv2.putText(view,hint[:125],(12,47),cv2.FONT_HERSHEY_SIMPLEX,.45,(0,190,255),1,cv2.LINE_AA)

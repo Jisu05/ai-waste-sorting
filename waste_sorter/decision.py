@@ -86,3 +86,55 @@ class Gate:
                 now-self.since >= self.config['stable_seconds']):
             self.awaiting_recheck = True
         return Decision('OBSERVING', decision.category, decision.reason), None
+
+
+def _iou(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    inter = w * h
+    return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter)
+
+
+class Voter:
+    """Freeze per-object labels once the tray has been still for `frames` frames.
+
+    Raw detections flicker between classes from frame to frame. While the scene is
+    motion-free, detections are grouped across frames by IoU and each object gets the
+    label with the highest summed confidence; the result is held until motion resets it.
+    Objects seen in fewer than half of the frames are dropped as flicker.
+    """
+    def __init__(self, frames, iou=0.5):
+        self.frames, self.iou = frames, iou
+        self.reset()
+
+    def reset(self):
+        self.history, self.locked = [], None
+
+    def update(self, detections, motion):
+        """detections: list of (box, label, score). Returns (detections, locked)."""
+        if motion:
+            self.reset()
+        if self.locked is not None:
+            return self.locked, True
+        self.history.append(detections)
+        if len(self.history) < self.frames:
+            return detections, False
+        clusters = []  # each: [anchor_box, {frame indices}, {label: [scores]}, last_box]
+        for index, frame in enumerate(self.history):
+            for box, label, score in frame:
+                best = max(clusters, key=lambda c: _iou(c[0], box), default=None)
+                if best is None or _iou(best[0], box) < self.iou:
+                    best = [box, set(), {}, box]
+                    clusters.append(best)
+                best[1].add(index)
+                best[2].setdefault(label, []).append(score)
+                best[3] = box
+        self.locked = []
+        for _, seen, scores, box in clusters:
+            if len(seen) * 2 < self.frames:
+                continue
+            label = max(scores, key=lambda k: sum(scores[k]))
+            self.locked.append((box, label, sum(scores[label]) / len(scores[label])))
+        return self.locked, True

@@ -1,5 +1,5 @@
 import unittest
-from waste_sorter.decision import Item, Decision, Gate, assess
+from waste_sorter.decision import Item, Decision, Gate, Voter, assess
 
 class PolicyTests(unittest.TestCase):
     def test_examples(self):
@@ -57,6 +57,28 @@ class TemporalTests(unittest.TestCase):
         self.g.fault()
         for t in [0, .6, .8]:
             self.assertIsNone(self.g.update(Decision('READY', 'paper'), 'batch', t)[1])
+
+class VoterTest(unittest.TestCase):
+    def test_majority_label_is_locked_until_motion(self):
+        v = Voter(4)
+        box = (10, 10, 50, 50)
+        frames = [[(box, 'plastic_bottle', .8)], [(box, 'glass_bottle', .6)],
+                  [(box, 'plastic_bottle', .7)], [((11, 10, 51, 50), 'plastic_bottle', .9)]]
+        for f in frames[:3]:
+            self.assertFalse(v.update(f, False)[1])
+        out, locked = v.update(frames[3], False)
+        self.assertTrue(locked)
+        self.assertEqual([o[1] for o in out], ['plastic_bottle'])
+        self.assertEqual(v.update([(box, 'glass_bottle', .99)], False)[0], out)
+        self.assertFalse(v.update([(box, 'glass_bottle', .99)], True)[1])
+
+    def test_rare_flicker_box_is_dropped(self):
+        v = Voter(4)
+        a, b = (10, 10, 50, 50), (200, 200, 260, 260)
+        for f in [[(a, 'paper', .9), (b, 'film_wrapper', .2)], [(a, 'paper', .9)], [(a, 'paper', .9)]]:
+            v.update(f, False)
+        out, _ = v.update([(a, 'paper', .9)], False)
+        self.assertEqual([o[1] for o in out], ['paper'])
 
 if __name__ == '__main__':
     unittest.main()

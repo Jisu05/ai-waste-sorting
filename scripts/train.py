@@ -7,11 +7,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data', type=Path, required=True)
     parser.add_argument('--weights', type=Path, default=Path('weights/yolo26n.pt'))
-    parser.add_argument('--device', default='mps')
+    parser.add_argument('--device', default='auto', help='auto, 0 (CUDA GPU), mps or cpu')
     parser.add_argument('--epochs', type=int, default=50)
     parser.add_argument('--batch', type=int, default=4)
     parser.add_argument('--imgsz', type=int, default=640)
     parser.add_argument('--name', default='detector')
+    parser.add_argument('--workers', type=int, default=0, help='Data-loader processes (0 = main thread; 4-8 speeds up CUDA training)')
     parser.add_argument('--small-portions', action='store_true', help='Disable augmentation that combines scenes or adds objects')
     parser.add_argument('--check-only', action='store_true')
     args = parser.parse_args()
@@ -66,6 +67,10 @@ def main():
         print('Basic checks passed. Physical-object/session separation needs manual review.')
         return
     from ultralytics import YOLO
+    import torch
+    if args.device == 'auto':
+        args.device = '0' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
+    print('Training device:', args.device)
     output = Path('runs/waste_training').resolve()
     output.mkdir(parents=True, exist_ok=True)
     resolved_text = yaml.safe_dump({**data, 'path': str(root)})
@@ -74,7 +79,7 @@ def main():
     model = YOLO(str(args.weights))
     augmentation = dict(mosaic=0.0,mixup=0.0,cutmix=0.0,copy_paste=0.0) if args.small_portions else {}
     model.train(data=str(resolved.resolve()), device=args.device, epochs=args.epochs,
-                batch=args.batch, imgsz=args.imgsz, workers=0, cache=False, amp=False,
+                batch=args.batch, imgsz=args.imgsz, workers=args.workers, cache=False, amp=args.device not in ('mps', 'cpu'),
                 seed=42, patience=10, project=str(output), name=args.name, exist_ok=False,
                 **augmentation)
     print('Training finished. Review validation results before evaluating the held-out test set.')

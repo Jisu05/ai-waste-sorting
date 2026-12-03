@@ -14,8 +14,8 @@ GROUPS = {
     'cardboard': [13, 14, 15, 17, 18, 19],
     'paper': [30, 32, 33, 34],
     'film_wrapper': list(range(36, 43)),
-    'cup': list(range(20, 25)),
-    'plastic_container': list(range(43, 48)),
+    'paper_cup': [20],  # plastic/foam cups and styrofoam -> plastic_container (recycling bin); glass cups -> needs_review
+    'plastic_container': [21, 22, 24, 57] + list(range(43, 48)),
     'cigarette': [59],
     'needs_review': [],
 }
