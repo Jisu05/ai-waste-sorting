@@ -110,7 +110,7 @@ class ControlWindow:
         ttk.Label(manual, text="Flap 1").grid(row=0, column=0, sticky="w")
         ttk.Label(manual, text="Flap 2").grid(row=1, column=0, sticky="w")
         rows = (
-            ((+90, "1"), (-90, "2"), (0, "0"), ("+ Schritt", "+"), ("− Schritt", "-")),
+            (("+80°", "1"), ("−80°", "2"), ("0°", "0"), ("+ Schritt", "+"), ("− Schritt", "-")),
             (("Offen", "3"), ("Zu / 0°", "4"), ("+ Schritt", ">"), ("− Schritt", "<")),
         )
         for row, entries in enumerate(rows):

@@ -228,13 +228,14 @@ die bisherige Recycling-Seite und Recycling auf die bisherige Paper-Seite;
 ein vorher in `−` beobachtetes Stottern erscheint physisch gleich, in der UI
 aber jetzt unter `+`. `Paper` stellt zuerst Flap 2 auf den konfigurierten Öffnungswinkel
 (`FLAP2_ANGLE`, +30°); Flap 1 startet erst, wenn Flap 2 `FLAP2_LEAD_PERCENT`
-(80 %) seines Wegs gefahren ist, und kippt dann auf +90° (100 % = streng
-nacheinander). Simuliert bei V2: Flap 2 fertig nach ca. 1,1 s, Flap 1 nach
-ca. 3,7 s, gesamter Ablauf ca. 7,6 s. Nach einer Sekunde fahren beide
-gleichzeitig zurück. `General` bewegt
-nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
+(80 %) seines Wegs gefahren ist, und kippt dann auf `FLAP1_ANGLE` (+80°;
+100 % = streng nacheinander). Nach einer Sekunde fährt zuerst Flap 1 auf 0°,
+erst danach schließt Flap 2. Simuliert bei V2: Flap 2 steht nach ca. 1,1 s,
+Flap 1 nach ca. 3,4 s; Flap 1 ist bei ca. 7,0 s zurück, gesamter Ablauf
+ca. 8,2 s. `General` bewegt
+nur Flap 1 auf +80°, `Recycling` auf −80°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons
-fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
+fahren Flap 1 auf +80°, −80° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
 0°. Die Schrittbuttons ändern um 10 Vollschritte (ca. 1,8°). `Stopp` hält
 eine laufende Schrittfolge an; anschließend müssen die Klappen kontrolliert
 und gegebenenfalls einzeln zurückgefahren werden.

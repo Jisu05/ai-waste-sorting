@@ -5,6 +5,13 @@ Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorti
 
 ## Paper route: Flap 2 leads; Flap 1 zero drift — 7 December
 
+**Update:** Flap 1 now tilts to `FLAP1_ANGLE = 80°` (owner: 90° is not
+needed) for Paper/General/Recycling, the `A/B` tests and the UI buttons
+(relabelled ±80°); the nudge limit stays ±90°. In Paper, Flap 2 now holds
+until Flap 1 is back at 0° and closes afterwards. Host simulation: Flap 1
+455 steps; Paper return — Flap 1 at 0 by 6.99 s, Flap 2 starts closing at
+7.03 s; whole `P` 8.2 s. Physical confirmation pending.
+
 At the owner's request the Paper route now sets **Flap 2 first**:
 `moveStaggered()` drives both flaps with independent ramps and starts
 Flap 1 only after Flap 2 has completed `FLAP2_LEAD_PERCENT` (80 %) of its

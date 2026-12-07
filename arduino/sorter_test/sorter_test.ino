@@ -23,7 +23,8 @@ const int HOLD_MS = 1000;
 const int FLAP2_ANGLE = 30;        // opening target; rotation sense is set per motor below
 const long FLAP2_LEAD_PERCENT = 80;  // Paper: flap 1 starts once flap 2 has done this share
 const int NUDGE_STEPS = 10;
-const int FLAP1_LIMIT = 90;
+const int FLAP1_ANGLE = 80;        // tilt for Paper/General/Recycling and the +/- buttons
+const int FLAP1_LIMIT = 90;        // software limit for small manual steps
 const int FLAP2_LIMIT = 30;
 const unsigned long POSITION_INTERVAL_MS = 80;
 const unsigned long STARTUP_MS = 10000;
@@ -493,21 +494,23 @@ void loop() {
       Serial.println(F("BUSY"));
       if (c == 'P' || c == 'p') {
         showState(MOVING, F("SORTING PAPER"));
-        completed = moveStaggered(m2, FLAP2_ANGLE, m1, 90, FLAP2_LEAD_PERCENT) && holdOpen() && moveBoth(0, 0);
+        // Flap 2 is set first and closes only after flap 1 is back at 0.
+        completed = moveStaggered(m2, FLAP2_ANGLE, m1, FLAP1_ANGLE, FLAP2_LEAD_PERCENT) && holdOpen()
+                    && moveToAngle(m1, 0) && moveToAngle(m2, 0);
       } else {
-        int angle = (c == 'G' || c == 'g') ? 90 : -90;
+        int angle = (c == 'G' || c == 'g') ? FLAP1_ANGLE : -FLAP1_ANGLE;
         showState(MOVING, (c == 'G' || c == 'g') ? F("SORTING GENERAL") : F("SORTING RECYCLE"));
         completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       }
       break;
-    case '1': completed = manualMove(m1, 90); break;
-    case '2': completed = manualMove(m1, -90); break;
+    case '1': completed = manualMove(m1, FLAP1_ANGLE); break;
+    case '2': completed = manualMove(m1, -FLAP1_ANGLE); break;
     case '0': completed = manualMove(m1, 0); break;
     case '3': case 'C': case 'c': completed = manualMove(m2, FLAP2_ANGLE); break;
     case '4': case 'D': case 'd': completed = manualMove(m2, 0); break;
     case 'A': case 'a':
     case 'B': case 'b': {
-      int angle = (c == 'A' || c == 'a') ? 90 : -90;
+      int angle = (c == 'A' || c == 'a') ? FLAP1_ANGLE : -FLAP1_ANGLE;
       showState(MOVING, F("MANUAL TEST"));
       completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       break;
