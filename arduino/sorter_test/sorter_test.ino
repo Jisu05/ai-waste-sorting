@@ -21,6 +21,7 @@
 const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolution
 const int HOLD_MS = 1000;
 const int FLAP2_ANGLE = 30;        // opening target; rotation sense is set per motor below
+const long FLAP2_LEAD_PERCENT = 80;  // Paper: flap 1 starts once flap 2 has done this share
 const int NUDGE_STEPS = 10;
 const int FLAP1_LIMIT = 90;
 const int FLAP2_LIMIT = 30;
@@ -251,6 +252,45 @@ bool moveBoth(int angle1, int angle2) {
   return waitUntil(nextStep);
 }
 
+// Moves two flaps with independent ramps. `follow` starts only after `lead` has completed
+// leadPercent of its steps (100 = one after the other), so flap 2 is set before flap 1 tips.
+bool moveStaggered(Motor &lead, int leadAngle, Motor &follow, int followAngle, long leadPercent) {
+  long dl = angleToSteps(leadAngle) - lead.currentStep;
+  long df = angleToSteps(followAngle) - follow.currentStep;
+  long nl = abs(dl), nf = abs(df);
+  if (nl == 0 && nf == 0) return true;
+  if (nl > 0) applyPhase(lead);
+  if (nf > 0) applyPhase(follow);
+  if (!settle()) return false;
+  long followAfter = nl * leadPercent / 100;
+  long il = 0, iff = 0;
+  bool followStarted = followAfter == 0;
+  unsigned long nextL = micros(), nextF = nextL;
+  while (il < nl || iff < nf) {
+    pollStop();
+    if (stopRequested) return false;
+    if (il < nl && (long)(micros() - nextL) >= 0) {
+      nextL = micros();
+      stepOnce(lead, dl > 0 ? 1 : -1);
+      nextL += stepPeriodUs(il, nl);
+      il++;
+      publishPosition();
+    }
+    if (!followStarted && il >= followAfter) {
+      followStarted = true;
+      nextF = micros();
+    }
+    if (followStarted && iff < nf && (long)(micros() - nextF) >= 0) {
+      nextF = micros();
+      stepOnce(follow, df > 0 ? 1 : -1);
+      nextF += stepPeriodUs(iff, nf);
+      iff++;
+      publishPosition();
+    }
+  }
+  return waitUntil(nextL) && waitUntil(nextF);
+}
+
 // Driver A gets the flap's pins as IN1..IN4, driver B in reverse order (PINOUT.md).
 // Prints which IN LEDs must be lit on each board, e.g. "PHASE 1 +1 A=-23- B=-23-".
 void reportPhase(char flap, const Motor &m) {
@@ -453,7 +493,7 @@ void loop() {
       Serial.println(F("BUSY"));
       if (c == 'P' || c == 'p') {
         showState(MOVING, F("SORTING PAPER"));
-        completed = moveBoth(90, FLAP2_ANGLE) && holdOpen() && moveBoth(0, 0);
+        completed = moveStaggered(m2, FLAP2_ANGLE, m1, 90, FLAP2_LEAD_PERCENT) && holdOpen() && moveBoth(0, 0);
       } else {
         int angle = (c == 'G' || c == 'g') ? 90 : -90;
         showState(MOVING, (c == 'G' || c == 'g') ? F("SORTING GENERAL") : F("SORTING RECYCLE"));

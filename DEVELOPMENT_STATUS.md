@@ -3,7 +3,24 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
-## Flap 1 direction problem: missing GND; smoother stepping firmware — 7 December
+## Paper route: Flap 2 leads; Flap 1 zero drift — 7 December
+
+At the owner's request the Paper route now sets **Flap 2 first**:
+`moveStaggered()` drives both flaps with independent ramps and starts
+Flap 1 only after Flap 2 has completed `FLAP2_LEAD_PERCENT` (80 %) of its
+steps; the return stays simultaneous. Host simulation at V2: Flap 2 steps
+0.03–1.14 s, Flap 1 starts at 0.87 s (after 136/170 Flap-2 steps) and ends
+at 3.70 s; full `P` 7.6 s; stop aborts; minimum step gap equals the cruise
+period on both flaps. Compiled without warnings and uploaded.
+
+Owner observation (not measured): **Flap 1 does not return exactly to
+physical 0° and loses more steps in one direction than the other.** The step
+counter cannot detect this. The team plans to correct the offset later with
+the camera after each movement. A reference switch on the reserved A0 input
+would be an independent, simpler homing check. The weak IN1/LED-A channel on
+one Flap-1 driver remains the leading electrical suspect for the asymmetric
+step loss.
+
 
 **Hardware session update (same day):** the new firmware was uploaded to
 the Uno (`/dev/cu.usbmodem1201`) and verified over serial (`SPEED V2 200`).

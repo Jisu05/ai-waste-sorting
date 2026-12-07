@@ -226,8 +226,12 @@ Flap 2 öffnete falsch herum. Bei falscher Richtung dort das Vorzeichen ändern,
 nicht die Verdrahtung. Folge für Flap 1: Paper und General kippen gemeinsam auf
 die bisherige Recycling-Seite und Recycling auf die bisherige Paper-Seite;
 ein vorher in `−` beobachtetes Stottern erscheint physisch gleich, in der UI
-aber jetzt unter `+`. `Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
-(anfangs +30°), wartet eine Sekunde und fährt beide zurück. `General` bewegt
+aber jetzt unter `+`. `Paper` stellt zuerst Flap 2 auf den konfigurierten Öffnungswinkel
+(`FLAP2_ANGLE`, +30°); Flap 1 startet erst, wenn Flap 2 `FLAP2_LEAD_PERCENT`
+(80 %) seines Wegs gefahren ist, und kippt dann auf +90° (100 % = streng
+nacheinander). Simuliert bei V2: Flap 2 fertig nach ca. 1,1 s, Flap 1 nach
+ca. 3,7 s, gesamter Ablauf ca. 7,6 s. Nach einer Sekunde fahren beide
+gleichzeitig zurück. `General` bewegt
 nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons
 fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
