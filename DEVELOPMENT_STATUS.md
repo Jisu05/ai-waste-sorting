@@ -5,6 +5,19 @@ Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorti
 
 ## Flap 1 direction problem: missing GND; smoother stepping firmware — 7 December
 
+**Hardware session update (same day):** the new firmware was uploaded to
+the Uno (`/dev/cu.usbmodem1201`) and verified over serial (`SPEED V2 200`).
+With GND fixed, the owner reports Flap 1 still **runs cleanly in `+` but
+stutters in `−`**. Flap 2 did not move at all because its two driver boards
+had **no supply**; the owner has fixed that. A scripted run (V1, `L`,
+8×`−`/8×`+`, `K`, 8×`>`/8×`<`) completed with valid firmware output but was
+too fast to observe, so the LED check was slowed to 3 s per state and a
+click-through `arduino/coil_check_ui.py` was added (new `W<hex>`/`U<hex>`
+pin-mask commands, `W-`/`U-` restore; host-tested). The LCD reported
+`WARN LCD_NOT_FOUND -4` on the later boots (it was detected right after the
+first upload), so a loose I²C/LCD wire is likely. Results of the coil check
+are pending.
+
 **Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
 **not connected to Arduino GND**. Without a common reference the IN signals
 switch unreliably; a 28BYJ-48 that loses a phase gets ambiguous 180°

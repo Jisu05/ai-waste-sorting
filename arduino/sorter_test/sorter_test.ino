@@ -12,6 +12,7 @@
 // 16x2 I2C LCD: SDA A4, SCL A5, GND GND, VCC 5V if the module is 5V-rated.
 // Motor diagnosis: L / K = slow LED phase check of flap 1 / flap 2 (4 steps out and back),
 // V = cycle the speed preset (V1 slow, V2 default, V3 previous firmware speed).
+// W<hex> / U<hex> = set flap 1 / flap 2 pins directly for the coil check UI; W- / U- restore.
 
 #include <Wire.h>
 #include <hd44780.h>
@@ -48,7 +49,7 @@ const byte DEFAULT_SPEED = 1;
 const long RAMP_STEPS = 80;
 const unsigned long SETTLE_US = 30000;  // hold the phase before the first step of a move
 const long PHASE_CHECK_STEPS = 4;
-const unsigned long PHASE_CHECK_US = 800000;  // slow enough to read the ULN2003 LEDs
+const unsigned long PHASE_CHECK_US = 3000000;  // 3 s per state: time to compare both boards
 
 const byte SEQ[4][4] = {
   {1, 1, 0, 0},
@@ -318,6 +319,44 @@ void reject(const __FlashStringHelper *reason) {
   Serial.println(F("DONE"));
 }
 
+int readArgument() {
+  unsigned long start = millis();
+  while (millis() - start < 1000) {
+    int c = Serial.read();
+    if (c >= 0) return c;
+  }
+  return -1;
+}
+
+// Coil check: W<hex> / U<hex> drives the four pins of flap 1 / flap 2 directly
+// (bit 0 = D8 / D4 ... bit 3 = D11 / D7) so every wire can be traced to its ULN2003 LED.
+// W- / U- restores normal holding. The step counter is not changed; the next move
+// re-applies the stored phase, so the rotor may settle by up to two steps.
+void coilCheck(Motor &m) {
+  int arg = readArgument();
+  int mask = -1;
+  if (arg >= '0' && arg <= '9') mask = arg - '0';
+  else if (arg >= 'A' && arg <= 'F') mask = arg - 'A' + 10;
+  else if (arg >= 'a' && arg <= 'f') mask = arg - 'a' + 10;
+  if (arg == '-') {
+    if (&m == &m2 && m2.currentStep == 0) releaseMotor(m2);
+    else applyPhase(m);
+    if (atHome()) showState(IDLE, F("READY"));
+    else showState(OPEN, F("FLAP OPEN"));
+    Serial.println(F("COILS RESTORED"));
+  } else if (mask >= 0) {
+    for (byte i = 0; i < 4; i++) digitalWrite(m.pins[i], (mask >> i) & 1);
+    showState(MOVING, F("COIL CHECK"));
+    Serial.print(F("COILS "));
+    Serial.println(mask);
+  } else {
+    reject(F("BAD_COIL_MASK"));
+    return;
+  }
+  publishPosition(true);
+  Serial.println(F("DONE"));
+}
+
 void setup() {
   for (byte i = 0; i < 4; i++) {
     pinMode(m1.pins[i], OUTPUT);
@@ -384,6 +423,10 @@ void loop() {
     showState(FAULT, F("STOPPED"));
     publishPosition(true);
     Serial.println(F("STOPPED"));
+    return;
+  }
+  if (c == 'W' || c == 'w' || c == 'U' || c == 'u') {
+    coilCheck((c == 'W' || c == 'w') ? m1 : m2);
     return;
   }
 

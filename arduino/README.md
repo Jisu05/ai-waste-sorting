@@ -282,8 +282,8 @@ Ein 28BYJ-48 hat bei kleinerer Drehzahl mehr Drehmoment. Klemmt eine Klappe
 auch in V1, ist eher Verdrahtung oder Mechanik die Ursache als fehlendes
 Drehmoment.
 
-`L` (Flap 1) bzw. `K` (Flap 2) fährt vier sehr langsame Schritte (0,8 s je
-Schritt) hin und wieder zurück und meldet je Schritt z. B.
+`L` (Flap 1) bzw. `K` (Flap 2) fährt vier sehr langsame Schritte (3 s je
+Schritt) hin und wieder zurück; die Ampel ist währenddessen rot und meldet je Schritt z. B.
 `PHASE 1 +1 A=-23- B=-23-`: Diese IN-LEDs (LED A–D = IN1–IN4) müssen auf
 Treiber A bzw. B leuchten. Auf jeder Platine müssen immer **zwei benachbarte**
 LEDs leuchten (1+2, 2+3, 3+4, 4+1). Leuchtet 1+3 oder 2+4, bleibt eine LED
@@ -292,6 +292,23 @@ dieser Platine falsch. Die LEDs werden aus der Motor-5V versorgt; für den Test
 muss sie eingeschaltet sein. Bei der langsamen Fahrt lässt sich auch an jedem
 Motorgehäuse fühlen, ob er jeden Schritt sauber mitmacht. Im
 `flap1_diagnostic.py` lösen `l` und `v` diese Befehle aus.
+
+### Spulen-Check per Klick (alle vier Treiber)
+
+```bash
+.venv/bin/python arduino/coil_check_ui.py
+```
+
+Das Fenster setzt pro Klick auf **Next** genau ein Pin-Muster und zeigt groß,
+welche LEDs (A–D = IN1–IN4) auf Treiber A und Treiber B leuchten müssen:
+zuerst jede Arduino-Leitung einzeln (D8–D11, dann D4–D7), danach die normale
+Zwei-Spulen-Schrittfolge. So lässt sich jedes Kabel einer LED zuordnen.
+Mit „Stimmt nicht“ markierte Schritte stehen unten im Fenster und im
+Terminal. Die UI nutzt die Firmware-Befehle `W<hex>`/`U<hex>` (Bit 0 = D8
+bzw. D4 … Bit 3 = D11 bzw. D7) und stellt am Ende bzw. beim Schließen mit
+`W-`/`U-` den Normalzustand her. Die Klappen bewegen sich dabei nur um
+Bruchteile eines Grads; der Schrittzähler ändert sich nicht. Steuerfenster
+und Serial Monitor vorher schließen; Motor-5V muss an sein.
 
 ### Flap 1 zwischen +75°, 0° und −75° fahren
 
@@ -365,7 +382,9 @@ Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
 `1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
-`L/K` = LED-Phasentest Flap 1/Flap 2, `V` = Geschwindigkeitsstufe.
+`L/K` = LED-Phasentest Flap 1/Flap 2, `V` = Geschwindigkeitsstufe,
+`W<hex>/U<hex>` = Pins von Flap 1/Flap 2 direkt setzen (Spulen-Check),
+`W-/U-` = Normalzustand.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet
 `POS <flap1-schritte> <flap2-schritte>` während der Bewegung und am Ende
 `DONE` oder `STOPPED`. `ERROR NOT_HOME` weist einen Sortierablauf mit
