@@ -318,6 +318,9 @@ class ControlWindow:
                 self.camera_status.set(f"Camera exited (code {payload}); check the tray")
                 self.update_controls()
                 continue
+            with open(PROJECT_ROOT / "runs/camera_events.log", "a", encoding="utf-8") as log:
+                log.write(f"{time.strftime('%H:%M:%S')} steps={self.steps} auto={self.auto_sort.get()} "
+                          f"wait_empty={self.camera_wait_for_empty} busy={self.busy} {payload}\n")
             try:
                 event = json.loads(payload)
             except (ValueError, TypeError):
