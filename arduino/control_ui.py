@@ -55,6 +55,7 @@ class ControlWindow:
         self.auto_level = tk.BooleanVar(value=True)  # checks at start and after every sort; needs a saved level (L)
         self.level = LevelController()
         self.level_state = "unknown"  # ok / tilted / unknown (after every sort until measured)
+        self.tray_empty = False
         self.sort_done_at = float("-inf")
         self.level_status = tk.StringVar(value="Flap 1 level: waiting for camera (카메라 대기)")
         self.camera_status = tk.StringVar(value="Camera off (카메라 꺼짐)")
@@ -342,6 +343,8 @@ class ControlWindow:
         self.root.after(100, self.poll_camera)
 
     def handle_camera_scene(self, event):
+        # Auto level only works on an empty tray: waiting trash is sorted first (owner's choice).
+        self.tray_empty = bool(event.get("empty"))
         if self.camera_wait_for_empty:
             if not event.get("empty"):
                 return
@@ -410,7 +413,8 @@ class ControlWindow:
                                   "(자동 수평 실패: 손으로 맞추고 Flap 1 = 0°)")
             return
         if (not self.auto_level.get() or self.port is None or not self.ready or self.busy
-                or self.steps is None or self.steps[1] != 0 or not self.zero_confirmed.get()):
+                or self.steps is None or self.steps[1] != 0 or not self.zero_confirmed.get()
+                or not self.tray_empty or self.camera_pending_route is not None):
             return
         command = self.level.decide(dy, self.steps[0], observed_at)
         sent = command is not None and self.send(command, from_camera=True)
@@ -429,13 +433,6 @@ class ControlWindow:
 
     def pump_camera_commands(self):
         if self.port is None or not self.ready or self.busy or not self.zero_confirmed.get():
-            return
-        if (self.camera_pending_route is not None and self.auto_level.get() and not self.level.gave_up
-                and self.level_state != "ok"
-                and (self.level_state == "tilted" or time.monotonic() - self.sort_done_at < 8)):
-            # After every sort: hold the next route until the camera has seen flap 1 roughly level
-            # (no reading within 8 s, e.g. no saved reference, does not block).
-            self.camera_status.set("Waiting for flap 1 to be level before sorting (수평 맞춘 후 분류)")
             return
         if (self.camera_pending_route is not None and self.auto_level.get() and self.steps is not None
                 and self.steps[1] == 0 and self.steps[0] != 0):
