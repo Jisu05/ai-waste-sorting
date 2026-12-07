@@ -227,12 +227,12 @@ nicht die Verdrahtung. Folge für Flap 1: Paper und General kippen gemeinsam auf
 die bisherige Recycling-Seite und Recycling auf die bisherige Paper-Seite;
 ein vorher in `−` beobachtetes Stottern erscheint physisch gleich, in der UI
 aber jetzt unter `+`. `Paper` stellt zuerst Flap 2 auf den konfigurierten Öffnungswinkel
-(`FLAP2_ANGLE`, +30°); Flap 1 startet erst, wenn Flap 2 `FLAP2_LEAD_PERCENT`
+(`FLAP2_ANGLE`, +50° seit der Testsession am 7. Dezember); Flap 1 startet erst, wenn Flap 2 `FLAP2_LEAD_PERCENT`
 (80 %) seines Wegs gefahren ist, und kippt dann auf `FLAP1_ANGLE` (+80°;
 100 % = streng nacheinander). Nach einer Sekunde fährt zuerst Flap 1 auf 0°,
-erst danach schließt Flap 2. Simuliert bei V2: Flap 2 steht nach ca. 1,1 s,
-Flap 1 nach ca. 3,4 s; Flap 1 ist bei ca. 7,0 s zurück, gesamter Ablauf
-ca. 8,2 s. `General` bewegt
+erst danach schließt Flap 2. Simuliert bei V2 mit 50°: Flap 1 startet bei
+ca. 1,3 s, Flap 2 steht nach ca. 1,7 s, Flap 1 nach ca. 3,8 s; Flap 1 ist bei
+ca. 7,4 s zurück, gesamter Ablauf ca. 9,2 s. `General` bewegt
 nur Flap 1 auf +80°, `Recycling` auf −80°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons
 fahren Flap 1 auf +80°, −80° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
@@ -412,7 +412,7 @@ Die angezeigten Winkel sind aus gesendeten Schritten berechnet, **nicht
 gemessen**. Bei Schrittverlust, mechanischem Schlupf, Getriebespiel oder
 falscher Initialstellung sind sie ungenau. Für echte Winkelrückmeldung
 sind Referenzschalter oder Winkelsensoren nötig. Der Sketch hat keine
-mechanischen Endschalter; die Softwaregrenzen von ±90° bzw. ±30° beziehen
+mechanischen Endschalter; die Softwaregrenzen von ±90° bzw. ±50° beziehen
 sich nur auf den angenommenen Nullpunkt.
 
 Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,

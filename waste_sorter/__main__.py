@@ -8,15 +8,29 @@ from .decision import Item, Decision, Gate, Voter, assess, merge_same_bin, VALID
 from .level import tray_taper
 
 
+def resolve_device(name):
+    """'auto' picks the first CUDA GPU, then Apple MPS, else the CPU; other values pass through."""
+    if name != 'auto':
+        return name
+    import torch
+    if torch.cuda.is_available():
+        return '0'
+    if torch.backends.mps.is_available():
+        return 'mps'
+    return 'cpu'
+
+
 def main():
     parser = argparse.ArgumentParser(description='Supervised webcam sorting demo; no Arduino')
     parser.add_argument('--camera', type=int, default=0)
     parser.add_argument('--weights', type=Path, help='Existing local YOLO detection checkpoint; no automatic download')
     parser.add_argument('--config', type=Path, default=Path('config/demo.json'))
-    parser.add_argument('--device', default='cpu', help='cpu, mps, or 0 for the first CUDA GPU (benchmark before using)')
+    parser.add_argument('--device', default='cpu',
+                        help='cpu, mps, 0 for the first CUDA GPU, or auto (CUDA, then MPS, then CPU)')
     parser.add_argument('--status-json', action='store_true',
                         help='Emit scene state changes as JSON for the optional Arduino UI')
     args = parser.parse_args()
+    args.device = resolve_device(args.device)
     cfg = json.loads(args.config.read_text())
     if not 0 <= cfg['candidate_threshold'] <= cfg['classification_threshold'] <= 1:
         parser.error('Require 0 <= candidate_threshold <= classification_threshold <= 1')

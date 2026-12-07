@@ -3,6 +3,59 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Team handoff after merging the c920e-round2 work — 7 December
+
+`main` (491e9fc) now merges the owner's Arduino work with a teammate's
+branch `c920e-round2`. The teammate's commit message reports, **not
+re-verified live here**: Flap 2 opening angle 30° → **50°**
+(`FLAP2_ANGLE`, `FLAP2_LIMIT`) and uploaded to the Uno; control window in
+English/Korean; camera uses `weights/round2h_s_best.pt` with
+`config/device_3bin.json`; automatic empty-tray re-calibration;
+`trust_detector`; `classification_threshold` 0.8 → 0.65; larger ROI; a Flap-1
+level measure (`waste_sorter/level.py`) and an experimental camera
+**"Auto level flap 1"** (off by default, up to 8 `+`/`-` nudges then `Z`,
+log in `runs/level_log.txt`); plus round-2 dataset scripts
+(`docs/10_c920e_round2.md`). The AI Hub download scripts ask for the API key
+at runtime; no credentials, datasets or model binaries are tracked.
+
+Checks after the merge (this Mac): the merged sketch compiles without
+warnings (15 068 B); host simulations pass, Paper at 50° — Flap 1 starts at
+1.3 s, Flap 2 set at 1.7 s, Flap 1 at 80° at 3.8 s, Flap 1 back at 7.4 s,
+Flap 2 closes after it, whole `P` 9.2 s. Python: 20 tests pass with
+`.venv/bin/python -m unittest discover -s tests` (`pytest` is not installed
+in the venv). Portability fix: the control window passed `--device 0`
+(CUDA only), which fails on this Mac; `waste_sorter` now accepts
+`--device auto` (CUDA → MPS → CPU, resolves to `mps` here), the window uses
+it, and `tests/test_device.py` covers it. Camera index stays editable in the
+window (default 2 = the teammate's PC).
+
+**Needed before the next combined test**
+
+1. **Model file:** the teammate then committed `weights/round2h_s_best.pt`
+   (YOLO26s fine-tune, 19.4 MB, 73affa9) with `git add -f` so teammates can
+   run the camera; a pull now provides it. This departs from the project rule
+   to keep model binaries out of Git, and the repository is **public**, so the
+   model is publicly downloadable and stays in the history even if deleted
+   later (removal would need a history rewrite and force-push — a team
+   decision). If it was trained on AI Hub data, check that the dataset terms
+   allow publishing derived weights. Its training data, validation metrics
+   and test-split result are not yet recorded here; `docs/10_c920e_round2.md`
+   asks for them. Recognition metrics are not sorting accuracy; record the
+   decision that it is the live model.
+2. **Uno firmware:** the last documented upload is the teammate's 50° build,
+   made before the IR zero search was merged; until the current `main` is
+   uploaded the "Find zero" button answers `ERROR UNKNOWN_COMMAND`.
+3. **One zero-correction method:** firmware IR homing (`H`, owner's choice)
+   and the camera auto-level both exist and are both off by default. Do not
+   enable both; decide which one is primary.
+4. **Mixed-waste blocking (project rule):** with `trust_detector` a single
+   detected box is enough even when the background difference shows several
+   regions, so an object the detector misses would be sorted together with
+   the detected one. Two or more detected objects still block. The team
+   should confirm this trade-off (transparent bottles) or restrict it.
+5. `device_3bin.json` sets `site_verified: true`; note who verified the
+   Korean disposal rules and against which local guidance.
+
 ## Flap 1 homing with HW-870 IR sensor — 7 December
 
 The owner has an HW-870 module (TCRT5000 IR reflective sensor, DO/AO) and

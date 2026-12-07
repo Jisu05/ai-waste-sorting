@@ -205,7 +205,7 @@ class ControlWindow:
             return
         args = [sys.executable, "-m", "waste_sorter", "--camera", str(index),
                 "--weights", str(weights), "--config", "config/device_3bin.json",
-                "--device", "0", "--status-json"]
+                "--device", "auto", "--status-json"]  # CUDA GPU if present, else Apple MPS, else CPU
         try:
             process = subprocess.Popen(
                 args, cwd=PROJECT_ROOT, stdout=subprocess.PIPE,
