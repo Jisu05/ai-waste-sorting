@@ -39,12 +39,13 @@ go the other way. `Motor` got a per-motor `sense`; Flap 2 uses `-1`, so the
 same positive step count now turns both Flap-2 shafts the other way.
 Commands, `FLAP2_ANGLE = +30`, POS and UI angles keep their sign. Compiled
 and host-tested (a logical +1 step walks Flap 1 D8+D9→D9+D10 and Flap 2
-D4+D5→D4+D7); uploaded and the owner confirmed the new Flap-2 opening side
-was needed. **Flap 1 reversed as well** (owner: the Paper route tipped
+D4+D5→D4+D7); uploaded; the owner's next report concerned only Flap 1, so the
+new Flap-2 side is presumably right but not explicitly confirmed. **Flap 1 reversed as well** (owner: the Paper route tipped
 Flap 1 the wrong way). Because Paper and General both use Flap 1 at +90°,
 all three routes swap side together; the earlier `−` stutter is the same
 physical direction but now appears under `+` in the UI. Host tests updated
-(+90° now walks the Flap-1 pin pattern backwards).
+(+90° now walks the Flap-1 pin pattern backwards). Uploaded to the Uno; physical
+confirmation of all three routes is pending.
 
 **Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
 **not connected to Arduino GND**. Without a common reference the IN signals
