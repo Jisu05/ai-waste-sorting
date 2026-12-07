@@ -20,6 +20,10 @@ in [PINOUT.md](PINOUT.md).
 Alle vier Treiberplatinen bekommen +5 V und GND aus einem **externen,
 ausreichend belastbaren
 5-V-Netzteil**; das Netzteil-GND wird zusätzlich mit Arduino-GND verbunden.
+**Diese Masseverbindung ist Pflicht:** Ohne sie haben die IN-Signale keinen
+Bezug, einzelne ULN2003-Kanäle schalten unzuverlässig und der Motor verliert
+Phasen. Am 7. Dezember fehlte genau diese Verbindung, während Flap 1 nur in
+einer Richtung sauber lief und in der anderen klemmte.
 Das vorhandene 2-A-Netzteil ist ein sinnvoller Ausgangspunkt, sofern seine
 5 V unter Last stabil bleiben. Die Motoren nicht aus Arduino-I/O-Pins oder
 dem USB-Anschluss speisen. Die Ausgänge der Treiberplatinen **nicht**
@@ -256,6 +260,39 @@ einzelne Welle, Treiber-Eingänge, Motorstecker und 5 V direkt am Treiber
 während der Bewegung prüfen. Die fünfpoligen Motorstecker bleiben auf
 ihren eigenen ULN2003-Boards und werden nicht umgepolt.
 
+### Laufruhe, Geschwindigkeit und LED-Phasentest
+
+Der Haupt-Sketch taktet jeden Schritt über `micros()` relativ zum tatsächlich
+ausgeführten vorherigen Schritt. Serielle Ausgaben verlängern damit keine
+Schrittpause, und nach einer Verzögerung folgen keine schnellen
+Aufholschritte. Vor jeder Bewegung hält er die aktuelle Phase 30 ms, damit
+der Rotor einrastet (wichtig für das bei 0° stromlose Flap 2). Die Rampe
+beschleunigt mit konstanter Beschleunigung statt linear in der Pausenzeit.
+
+`V` wechselt die Geschwindigkeitsstufe (Vollschritte/s, nach Reset wieder V2):
+
+| Stufe | Start → Fahrt | 0° → 90° | Zweck |
+| --- | --- | --- | --- |
+| V1 | 80 → 120 | ca. 4,6 s | größte Drehmomentreserve für Tests unter Last |
+| V2 | 100 → 200 | ca. 2,9 s | Standard |
+| V3 | 125 → 250 | ca. 2,3 s | Geschwindigkeit der vorherigen Firmware |
+
+Die Zeiten stammen aus einer Simulation des Sketches, nicht aus einer Messung.
+Ein 28BYJ-48 hat bei kleinerer Drehzahl mehr Drehmoment. Klemmt eine Klappe
+auch in V1, ist eher Verdrahtung oder Mechanik die Ursache als fehlendes
+Drehmoment.
+
+`L` (Flap 1) bzw. `K` (Flap 2) fährt vier sehr langsame Schritte (0,8 s je
+Schritt) hin und wieder zurück und meldet je Schritt z. B.
+`PHASE 1 +1 A=-23- B=-23-`: Diese IN-LEDs (LED A–D = IN1–IN4) müssen auf
+Treiber A bzw. B leuchten. Auf jeder Platine müssen immer **zwei benachbarte**
+LEDs leuchten (1+2, 2+3, 3+4, 4+1). Leuchtet 1+3 oder 2+4, bleibt eine LED
+dunkel oder weicht das Muster von der Meldung ab, ist die IN-Verdrahtung
+dieser Platine falsch. Die LEDs werden aus der Motor-5V versorgt; für den Test
+muss sie eingeschaltet sein. Bei der langsamen Fahrt lässt sich auch an jedem
+Motorgehäuse fühlen, ob er jeden Schritt sauber mitmacht. Im
+`flap1_diagnostic.py` lösen `l` und `v` diese Befehle aus.
+
 ### Flap 1 zwischen +75°, 0° und −75° fahren
 
 Das beaufsichtigte Skript benutzt den unveränderten Haupt-Sketch und fährt
@@ -328,6 +365,7 @@ Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
 `1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
+`L/K` = LED-Phasentest Flap 1/Flap 2, `V` = Geschwindigkeitsstufe.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet
 `POS <flap1-schritte> <flap2-schritte>` während der Bewegung und am Ende
 `DONE` oder `STOPPED`. `ERROR NOT_HOME` weist einen Sortierablauf mit

@@ -1,6 +1,7 @@
 """Supervised, small-step Flap 1 test for the already uploaded sorter sketch.
 
-Only '+' and '-' motor commands are sent. No Flap 2 or sorting command is used.
+Only Flap-1 commands are sent: '+'/'-' (10 full steps), 'L' (slow LED phase check,
+4 steps out and back) and 'V' (cycle the speed preset). No Flap 2 or sorting command.
 Opening the serial port resets the Uno; the sketch then assumes Flap 1 is at 0°.
 """
 
@@ -17,6 +18,7 @@ BAUD = 9600
 STEPS_PER_REV = 2048
 READY_TIMEOUT_S = 20
 COMMAND_TIMEOUT_S = 5
+PHASE_CHECK_TIMEOUT_S = 15
 
 
 def default_port() -> str:
@@ -76,16 +78,20 @@ def print_position(steps: tuple[int, int]) -> None:
     print(f"Flap 1: {steps[0]:+d} Schritte ({angle:+.1f}° geschätzt)")
 
 
-def send_nudge(port: serial.Serial, command: str) -> tuple[int, int] | None:
+def send_command(
+    port: serial.Serial, command: str, timeout_s: float = COMMAND_TIMEOUT_S
+) -> tuple[int, int] | None:
     port.reset_input_buffer()
     port.write(command.encode("ascii"))
-    deadline = time.monotonic() + COMMAND_TIMEOUT_S
+    deadline = time.monotonic() + timeout_s
     steps = None
     error = None
     while time.monotonic() < deadline:
         line = read_line(port)
         if (parsed := position(line)) is not None:
             steps = parsed
+        elif line.startswith(("PHASE ", "SPEED ")):
+            print(line, flush=True)
         elif line.startswith("ERROR "):
             error = line
         elif line == "STOPPED":
@@ -116,6 +122,7 @@ def main() -> None:
             steps = wait_for_ready(port)
             print_position(steps)
             print("+ = 10 Schritte vor, - = 10 Schritte zurück, ? = Position, q = Ende")
+            print("l = LED-Phasentest (4 langsame Schritte hin und zurück), v = Geschwindigkeit wechseln")
             print("Nach JEDEM Schritt beide Motoren beobachten. Bei Klemmen externe Motor-5V abschalten.")
             while True:
                 command = input("Flap 1> ").strip()
@@ -126,10 +133,20 @@ def main() -> None:
                     steps = wait_for_ready(port, announce=False)
                     print_position(steps)
                     continue
-                if command not in ("+", "-"):
-                    print("Nur +, -, ? oder q eingeben.")
+                if command == "v":
+                    send_command(port, "V")
                     continue
-                steps = send_nudge(port, command)
+                if command == "l":
+                    print("Jede Platine muss zwei BENACHBARTE LEDs zeigen (1+2, 2+3, 3+4, 4+1),")
+                    print("genau wie unten erwartet. A = Treiber A, B = Treiber B; LED A..D = IN1..IN4.")
+                    steps = send_command(port, "L", PHASE_CHECK_TIMEOUT_S)
+                    if steps is not None:
+                        print_position(steps)
+                    continue
+                if command not in ("+", "-"):
+                    print("Nur +, -, l, v, ? oder q eingeben.")
+                    continue
+                steps = send_command(port, command)
                 if steps is not None:
                     print_position(steps)
                 print("Wellen und Klappe beobachten; erst dann den nächsten Befehl eingeben.")

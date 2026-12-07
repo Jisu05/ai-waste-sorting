@@ -3,6 +3,52 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Flap 1 direction problem: missing GND; smoother stepping firmware — 7 December
+
+**Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
+**not connected to Arduino GND**. Without a common reference the IN signals
+switch unreliably; a 28BYJ-48 that loses a phase gets ambiguous 180°
+electrical jumps, which matches "runs cleanly one way, binds the other".
+The connection has been restored; a re-test in both directions is still
+pending. Code review found no direction asymmetry in the firmware (same
+sequence, ramp and timing in both directions); the older sketches use the
+same sequence.
+
+Firmware `sorter_test.ino` changes (serial protocol and POS units unchanged,
+UI compatible): `micros()`-scheduled steps measured from the actual previous
+step (no catch-up bursts, no jitter from serial output); 30 ms phase hold
+before every move; constant-acceleration ramp; speed presets via `V`
+(V1 80→120, **V2 100→200 default**, V3 125→250 = previous firmware, all in
+full steps/s); `L`/`K` slow LED phase check for Flap 1/2 that prints the IN
+LEDs expected on driver A and B (`PHASE 1 +1 A=-23- B=-23-`).
+`flap1_diagnostic.py` gained `l` and `v`. Docs: `arduino/README.md`
+(new section on speed and LED check), `arduino/PINOUT.md` (GND mandatory).
+
+Validation: `arduino-cli compile --warnings all` for `arduino:avr:uno`
+passed without warnings (14 090 B flash, 556 B RAM). A host-side C++
+harness compiled the real sketch against mocked Arduino/Serial/LCD and
+checked ±90° moves in all three presets (exact step counts, minimum step
+gap ≥ cruise period, both drivers always receive valid adjacent phase
+pairs in mirrored direction), `moveBoth` (512/170 steps), immediate stop,
+`L` returning to 0 and `+`/`-` nudges. Simulated 0→90° durations: 4.6 s
+(V1), 2.9 s (V2), 2.3 s (V3). The harness lives outside the repository.
+No hardware upload or motor test of the new firmware yet.
+
+CAD observations (parent folder STLs): `Flap1.stl` is a 270 × 270 × 10 mm
+plate with Ø6 axis bores centred on its edges, so its centre of mass lies
+on the axis (empty flap balanced). `Adapter_Motor.stl` has a **round** Ø5
+bore only 5 mm deep in a Ø8 boss, while the 28BYJ-48 shaft has two flats:
+torque transfer relies on friction/glue. A double-D bore with deeper
+engagement is advisable.
+
+Upgrade assessment (not decided): one NEMA 17 per flap (bearing on the
+other side) instead of two coupled 28BYJ-48 removes the two-gearbox
+synchronization problem and gives roughly ten times the torque of one
+28BYJ-48, but needs a bipolar STEP/DIR driver (e.g. TMC2209 or A4988), a
+12-V supply, a D-bore clamping adapter and a firmware port. Next: re-test
+Flap 1 both directions with GND fixed (`L`, then `+`/`-`, then sweep in
+V2, under load also V1), then decide on NEMA 17.
+
 ## Supervised Flap 1 ±75° sweep — 7 December
 
 At the owner's request, added `arduino/flap1_sweep.py` for the existing
