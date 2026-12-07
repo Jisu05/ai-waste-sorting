@@ -51,7 +51,7 @@ class ControlWindow:
         self.camera_index = tk.StringVar(value="0" if sys.platform == "darwin" else "2")
         self.auto_sort = tk.BooleanVar(value=False)
         # Flap 1 auto level from the camera's tray-edge measurement (nudge +/-, then Z).
-        self.auto_level = tk.BooleanVar(value=False)  # experimental: edge noise ~ one nudge
+        self.auto_level = tk.BooleanVar(value=True)  # checks at start and after every sort; needs a saved level (L)
         self.level = LevelController()
         self.level_status = tk.StringVar(value="Flap 1 level: waiting for camera (카메라 대기)")
         self.camera_status = tk.StringVar(value="Camera off (카메라 꺼짐)")
