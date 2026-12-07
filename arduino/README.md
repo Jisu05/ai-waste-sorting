@@ -304,8 +304,14 @@ Das Fenster setzt pro Klick auf **Next** genau ein Pin-Muster und zeigt groß,
 welche LEDs (A–D = IN1–IN4) auf Treiber A und Treiber B leuchten müssen:
 zuerst jede Arduino-Leitung einzeln (D8–D11, dann D4–D7), danach die normale
 Zwei-Spulen-Schrittfolge. So lässt sich jedes Kabel einer LED zuordnen.
-Mit „Stimmt nicht“ markierte Schritte stehen unten im Fenster und im
-Terminal. Die UI nutzt die Firmware-Befehle `W<hex>`/`U<hex>` (Bit 0 = D8
+Für jeden Schritt klickt man in der „Ist“-Reihe die LEDs an, die
+tatsächlich leuchten, hakt an, ob der Motor am jeweiligen Treiber getickt hat,
+und kann eine Notiz ergänzen. „Speichern & Next“ schreibt Soll und Ist in eine
+CSV unter `arduino/coil_check_logs/` (lokal, nicht in Git) und ins Terminal.
+Aus den Einzelleitungs-Schritten lässt sich ablesen, auf welcher LED jedes
+Kabel tatsächlich ankommt. Eine nur schwach leuchtende LED deutet auf einen
+Kanal hin, der nicht voll durchschaltet (Steckkontakt am IN-Pin, Lötstelle
+oder ULN2003-Kanal); das in der Notiz vermerken. Die UI nutzt die Firmware-Befehle `W<hex>`/`U<hex>` (Bit 0 = D8
 bzw. D4 … Bit 3 = D11 bzw. D7) und stellt am Ende bzw. beim Schließen mit
 `W-`/`U-` den Normalzustand her. Die Klappen bewegen sich dabei nur um
 Bruchteile eines Grads; der Schrittzähler ändert sich nicht. Steuerfenster
