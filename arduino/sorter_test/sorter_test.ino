@@ -65,7 +65,7 @@ struct Motor {
   int8_t sense;  // -1 turns the shafts the other way for the same step count
 };
 
-Motor m1 = {{8, 9, 10, 11}, 0, 0, 1};
+Motor m1 = {{8, 9, 10, 11}, 0, 0, -1};  // reversed on 7 Dec: Paper/General tipped the wrong way
 Motor m2 = {{4, 5, 6, 7}, 0, 0, -1};  // reversed on 7 Dec: flap 2 must open the other way
 hd44780_I2Cexp lcd;  // detects common I2C backpack address and pin mapping
 bool lcdReady = false;

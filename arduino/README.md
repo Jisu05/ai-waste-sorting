@@ -220,9 +220,13 @@ starten. Diese Buttons
 erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
 Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
 
-Die Drehrichtung von Flap 2 ist in der Firmware umgedreht (`sense = -1` bei
-`m2`); bei falscher Öffnungsrichtung dort das Vorzeichen ändern, nicht die
-Verdrahtung. `Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
+Die Drehrichtung beider Flaps ist in der Firmware umgedreht (`sense = -1` bei
+`m1` und `m2`, 7. Dezember): Paper/General kippten Flap 1 zur falschen Seite,
+Flap 2 öffnete falsch herum. Bei falscher Richtung dort das Vorzeichen ändern,
+nicht die Verdrahtung. Folge für Flap 1: Paper und General kippen gemeinsam auf
+die bisherige Recycling-Seite und Recycling auf die bisherige Paper-Seite;
+ein vorher in `−` beobachtetes Stottern erscheint physisch gleich, in der UI
+aber jetzt unter `+`. `Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
 (anfangs +30°), wartet eine Sekunde und fährt beide zurück. `General` bewegt
 nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons
