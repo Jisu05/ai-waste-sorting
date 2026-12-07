@@ -20,7 +20,7 @@
 
 const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolution
 const int HOLD_MS = 1000;
-const int FLAP2_ANGLE = 30;        // change sign if opening direction is reversed
+const int FLAP2_ANGLE = 30;        // opening target; rotation sense is set per motor below
 const int NUDGE_STEPS = 10;
 const int FLAP1_LIMIT = 90;
 const int FLAP2_LIMIT = 30;
@@ -62,10 +62,11 @@ struct Motor {
   byte pins[4];
   byte phase;
   long currentStep;
+  int8_t sense;  // -1 turns the shafts the other way for the same step count
 };
 
-Motor m1 = {{8, 9, 10, 11}, 0, 0};
-Motor m2 = {{4, 5, 6, 7}, 0, 0};
+Motor m1 = {{8, 9, 10, 11}, 0, 0, 1};
+Motor m2 = {{4, 5, 6, 7}, 0, 0, -1};  // reversed on 7 Dec: flap 2 must open the other way
 hd44780_I2Cexp lcd;  // detects common I2C backpack address and pin mapping
 bool lcdReady = false;
 bool stopRequested = false;
@@ -156,7 +157,7 @@ void pollStop() {
 }
 
 void stepOnce(Motor &m, int dir) {
-  m.phase = (m.phase + dir + 4) % 4;
+  m.phase = (m.phase + dir * m.sense + 4) % 4;
   applyPhase(m);
   m.currentStep += dir;
 }

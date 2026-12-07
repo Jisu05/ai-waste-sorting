@@ -220,7 +220,9 @@ starten. Diese Buttons
 erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
 Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
 
-`Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
+Die Drehrichtung von Flap 2 ist in der Firmware umgedreht (`sense = -1` bei
+`m2`); bei falscher Öffnungsrichtung dort das Vorzeichen ändern, nicht die
+Verdrahtung. `Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
 (anfangs +30°), wartet eine Sekunde und fährt beide zurück. `General` bewegt
 nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons

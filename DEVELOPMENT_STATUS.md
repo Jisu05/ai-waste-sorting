@@ -34,6 +34,13 @@ motor supply raised; advised limit ≈ 6 V at the boards (ULN2003 drops
 coil check not yet run. The newer UI version also logs observed LEDs per
 step to `arduino/coil_check_logs/` (local).
 
+**Flap 2 direction reversed (owner request):** the opening deflection must
+go the other way. `Motor` got a per-motor `sense`; Flap 2 uses `-1`, so the
+same positive step count now turns both Flap-2 shafts the other way.
+Commands, `FLAP2_ANGLE = +30`, POS and UI angles keep their sign. Compiled
+and host-tested (a logical +1 step walks Flap 1 D8+D9→D9+D10 and Flap 2
+D4+D5→D4+D7); upload and physical confirmation pending.
+
 **Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
 **not connected to Arduino GND**. Without a common reference the IN signals
 switch unreliably; a 28BYJ-48 that loses a phase gets ambiguous 180°
