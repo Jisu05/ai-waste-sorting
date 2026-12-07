@@ -3,6 +3,33 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Flap 1 homing with HW-870 IR sensor — 7 December
+
+The owner has an HW-870 module (TCRT5000 IR reflective sensor, DO/AO) and
+chose it over camera-based zero correction (recommended: deterministic,
+on the Uno, independent of lighting and items on the flap; the camera can
+later serve as a plausibility check). Wiring: DO → **A0** (the reserved
+reference input), VCC 5V, GND. Mount beside the flap at flap height,
+outside the ≈135 mm sweep radius, looking horizontally at the flap's end
+face at 0°.
+
+Firmware: `H` sweeps Flap 1 −15° → +15° at 80 steps/s, debounces the
+sensor (two equal readings), takes the **middle of the detected band** as
+0, approaches 0 from the minus side (same direction as the sweep, for
+consistent backlash) and prints `HOME <drift steps>`. Errors give
+`ERROR HOME_NOT_FOUND` and return to the old zero. `?` adds `SENSOR1 0/1`.
+`AUTO_HOME_FLAP1` (re-home after every route) exists but is `false` until
+verified. Control UI: new Flap-1 button "Nullpunkt suchen" and a status
+line with the drift in degrees.
+
+Validation: compiled without warnings (15 062 B flash). Host simulation
+with a pin-pattern-tracked physical position and a chattering sensor edge:
+drifts 0, ±12, +40, −45 steps were found exactly and the flap ended at
+physical 0 (2.3–3.3 s); no sensor, always-on, too-wide band and drift
+beyond the window all returned `HOME_NOT_FOUND` with the counter
+unchanged. UI status parsing checked headlessly. **Not uploaded; sensor
+not yet mounted; no hardware test.**
+
 ## Paper route: Flap 2 leads; Flap 1 zero drift — 7 December
 
 **Update:** Flap 1 now tilts to `FLAP1_ANGLE = 80°` (owner: 90° is not

@@ -34,6 +34,7 @@ class ControlWindow:
         self.steps = None
         self.error_pending = False
         self.last_command = None
+        self.home_note = None
         self.camera_process = None
         self.camera_generation = 0
         self.camera_output = queue.Queue()
@@ -110,7 +111,8 @@ class ControlWindow:
         ttk.Label(manual, text="Flap 1").grid(row=0, column=0, sticky="w")
         ttk.Label(manual, text="Flap 2").grid(row=1, column=0, sticky="w")
         rows = (
-            (("+80°", "1"), ("−80°", "2"), ("0°", "0"), ("+ Schritt", "+"), ("− Schritt", "-")),
+            (("+80°", "1"), ("−80°", "2"), ("0°", "0"), ("+ Schritt", "+"), ("− Schritt", "-"),
+             ("Nullpunkt suchen", "H")),
             (("Offen", "3"), ("Zu / 0°", "4"), ("+ Schritt", ">"), ("− Schritt", "<")),
         )
         for row, entries in enumerate(rows):
@@ -436,6 +438,13 @@ class ControlWindow:
                 return
             self.angle1.set(f"{self.steps[0] * 360 / STEPS_PER_REV:+.1f}°")
             self.angle2.set(f"{self.steps[1] * 360 / STEPS_PER_REV:+.1f}°")
+        elif line.startswith("HOME "):
+            try:
+                drift = int(line.split()[1])
+            except (IndexError, ValueError):
+                return
+            self.home_note = (f"Flap 1 Nullpunkt per Sensor gefunden: Abweichung {drift:+d} Schritte "
+                              f"({drift * 360 / STEPS_PER_REV:+.1f}°), korrigiert")
         elif line == "BUSY":
             self.status.set("Bewegung läuft …")
         elif line.startswith("ERROR "):
@@ -445,9 +454,10 @@ class ControlWindow:
             self.busy = False
             if not self.error_pending:
                 labels = {"Y": "Analyse", "T": "Zu viel Müll", "E": "Fehler / Müll prüfen"}
-                self.status.set(labels.get(self.last_command, "Bereit"))
+                self.status.set(self.home_note or labels.get(self.last_command, "Bereit"))
                 if self.camera_process is not None and self.last_command in ("P", "R", "G"):
                     self.camera_last_indicator = "I"
+            self.home_note = None
             self.error_pending = False
             self.last_command = None
             self.pump_camera_commands()

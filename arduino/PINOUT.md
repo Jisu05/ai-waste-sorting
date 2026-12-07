@@ -67,14 +67,17 @@ steht noch aus.
   Flap 1 lief nur in einer Richtung sauber). Externe Motor-5 V bei
   USB-Betrieb nicht mit dem Uno-5V-Pin verbinden. Spannung an den Boards
   beim Fahren prüfen; keine 9/12 V für 5-V-Motoren.
-- **D0/D1** bleiben für USB-Serial frei; **D13, A2, A3** sind derzeit frei.
-- **A0** ist für einen noch nicht integrierten Referenzschalter an der
-  horizontalen Stellung von Flap 1 reserviert, **A1** optional für Flap 2.
-  Vorgesehene Verdrahtung je Schalter: `NO` an A0 bzw. A1, `COM` an GND;
-  mit `INPUT_PULLUP` ist `LOW` die betätigte Stellung. Der aktuelle
-  Haupt-Sketch liest diese Schalter **noch nicht**. Grün und die Winkel
-  beruhen nur auf Schritten; nach Reset oder Schrittverlust ist 0° nicht
-  physisch bestätigt.
+- **D0/D1** bleiben für USB-Serial frei; **D13, A1, A2, A3** sind derzeit frei.
+- **A0: Nullpunktsensor Flap 1** – HW-870-Modul (TCRT5000-IR-Reflexsensor):
+  `VCC` → 5V, `GND` → GND, `DO` → **A0**, `AO` frei. Pin-Reihenfolge je nach
+  Modulversion unterschiedlich: Platinenaufdruck beachten. Montage seitlich
+  auf Klappenhöhe, **außerhalb** des Schwenkkreises (Klappenenden ca. 135 mm
+  von der Achse), waagerecht wenige Millimeter vor der Stirnkante der Klappe
+  in 0°-Stellung; dunkle Kante mit weißem Klebeband markieren. Poti so
+  einstellen, dass die Modul-LED nur nahe 0° leuchtet. Der Haupt-Sketch
+  sucht damit auf `H` den Nullpunkt (siehe README). Ohne Nullpunktsuche
+  beruhen Grün und die Winkel weiter nur auf Schritten.
+- **A1** bleibt optional für einen zweiten Sensor an Flap 2 reserviert.
 
 Der Haupt-Sketch wurde bei **abgesteckten Motortreibern** auf den Uno
 hochgeladen und verifiziert. Er zeigt erst zehn Sekunden lang rot

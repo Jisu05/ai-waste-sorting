@@ -304,6 +304,26 @@ muss sie eingeschaltet sein. Bei der langsamen Fahrt lässt sich auch an jedem
 Motorgehäuse fühlen, ob er jeden Schritt sauber mitmacht. Im
 `flap1_diagnostic.py` lösen `l` und `v` diese Befehle aus.
 
+### Nullpunktsuche Flap 1 mit HW-870 (A0)
+
+Verdrahtung und Montage: [PINOUT.md](PINOUT.md). Button **„Nullpunkt suchen“**
+im Steuerfenster bzw. seriell `H`: Flap 1 fährt auf −15°, dann langsam
+(80 Schritte/s) bis höchstens +15° und merkt sich, wo der Sensor an- und
+wieder ausgeht (jeweils zwei gleiche Messungen hintereinander gegen
+Flackern). Die **Mitte** dieses Bereichs wird 0°; das macht das Ergebnis
+weitgehend unabhängig vom Poti. Danach fährt die Klappe von der Minus-Seite
+auf 0°, also in derselben Richtung wie die Suche, damit das Getriebespiel
+gleich wirkt. Der Uno meldet `HOME <Abweichung in Schritten>` (positiv =
+Flap 1 stand auf der Plus-Seite), das Fenster zeigt sie in Grad. Fehler
+`HOME_NOT_FOUND` (Klappe fährt zurück auf den alten Nullpunkt): kein Signal,
+Signal dauerhaft an, Bereich breiter als 12° (Poti verstellt) oder
+Abweichung größer als etwa 11°. `?` meldet zusätzlich `SENSOR1 0/1`.
+`AUTO_HOME_FLAP1` im Sketch würde nach jedem Sortierablauf automatisch
+suchen; das bleibt `false`, bis die Suche am echten Aufbau geprüft ist.
+In einer Host-Simulation mit flackernder Kante fand die Suche Abweichungen
+von 0, ±12, +40 und −45 Schritten exakt (2,3–3,3 s); am Aufbau noch nicht
+getestet.
+
 ### Spulen-Check per Klick (alle vier Treiber)
 
 ```bash
@@ -402,7 +422,7 @@ Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
 `L/K` = LED-Phasentest Flap 1/Flap 2, `V` = Geschwindigkeitsstufe,
 `W<hex>/U<hex>` = Pins von Flap 1/Flap 2 direkt setzen (Spulen-Check),
-`W-/U-` = Normalzustand.
+`W-/U-` = Normalzustand, `H` = Nullpunktsuche Flap 1 (Antwort `HOME <n>`).
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet
 `POS <flap1-schritte> <flap2-schritte>` während der Bewegung und am Ende
 `DONE` oder `STOPPED`. `ERROR NOT_HOME` weist einen Sortierablauf mit
