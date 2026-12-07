@@ -225,6 +225,37 @@ fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel 
 eine laufende Schrittfolge an; anschließend müssen die Klappen kontrolliert
 und gegebenenfalls einzeln zurückgefahren werden.
 
+### Flap 1 isoliert prüfen
+
+Bei asymmetrischem Lauf zuerst **ohne Kamera und ohne Sortierablauf** das
+Terminalskript verwenden. Der Haupt-Sketch bleibt auf dem Uno; das Skript
+sendet ausschließlich die vorhandenen `+`/`-`-Befehle für Flap 1 (jeweils
+10 Vollschritte, etwa 1,8°). Flap 2 bekommt keinen Bewegungsbefehl.
+Steuerfenster und Serial Monitor vorher schließen, da der Port nur einmal
+geöffnet werden kann.
+
+```bash
+.venv/bin/python arduino/flap1_diagnostic.py
+```
+
+Das Skript verlangt vor dem Verbinden die Bestätigung `ZERO`, denn beim
+Öffnen des Ports startet der Uno neu und nimmt die aktuelle Lage als 0° an.
+Danach jeweils nur `+` oder `-` eingeben und die beiden Wellen nach **jedem**
+Schritt beobachten; `?` zeigt den Schrittzähler, `q` beendet. Der angezeigte
+Winkel ist keine Messung: Ein blockierter Motor kann Schritte verlieren,
+während der Zähler weiterläuft. Bei Klemmen die **externe Motorversorgung
+abschalten** und die physische Lage prüfen. Auch nach `q` hält der Haupt-Sketch
+Flap 1 weiter bestromt, solange die Motorversorgung eingeschaltet ist.
+
+Wenn eine Richtung klemmt: stromlos machen, die mechanische Kopplung lösen
+und jede Welle frei in beide Richtungen prüfen. Danach
+Treiber A und B **einzeln** testen (jeweils den anderen Treiber nur bei
+ausgeschalteter USB- und 5-V-Versorgung abstecken). Laufen beide einzeln,
+aber gekoppelt nicht, Kopplung/Versatz/Anschläge prüfen. Klemmt schon eine
+einzelne Welle, Treiber-Eingänge, Motorstecker und 5 V direkt am Treiber
+während der Bewegung prüfen. Die fünfpoligen Motorstecker bleiben auf
+ihren eigenen ULN2003-Boards und werden nicht umgepolt.
+
 ## Optionaler Kamera-Testmodus
 
 Nach `READY` und Bestätigung der echten 0°-Stellung im Steuerfenster auf

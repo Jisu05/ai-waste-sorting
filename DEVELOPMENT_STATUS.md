@@ -1,7 +1,31 @@
 # Development status and team handoff
 
-Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
+Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
+
+## Flap 1 directional motor diagnostic — 7 December
+
+The owner reports that both Flap-1 motors run correctly in one direction,
+but bind strongly in the other when used together. This is an operator
+observation, not yet a measured torque or voltage result. Added
+`arduino/flap1_diagnostic.py`, a supervised serial terminal test for the
+already uploaded main sketch. It sends only Flap-1 `+`/`-` commands in
+10-full-step increments (about 1.8°), never Flap-2 or sorting commands,
+and pauses for observation after each increment. It requires the operator
+to confirm the physical 0° start before opening the serial port, which
+resets the Uno. The displayed angle remains a step estimate and cannot
+detect a stall. The [Arduino README](arduino/README.md#flap-1-isoliert-prüfen)
+has the exact run command and isolation sequence.
+
+Validation: Uno R3 detected at `/dev/cu.usbmodem1301`; Python bytecode
+compilation, CLI `--help`, a mocked READY/POS/+/- serial exchange, and
+`git diff --check` passed. **No live motor command was sent in this change**;
+the hardware cause is unresolved. Next: with power off, uncouple the two
+Flap-1 shafts, test each motor/driver alone in both directions, then both
+uncoupled, then coupled; check driver-board 5 V during movement and look
+for mechanical misalignment, end stops or fighting shafts. Record which
+test first binds before changing speed or wiring. Stop motor 5 V if a
+shaft jams; reconfirm physical 0° before any subsequent reset.
 
 ## Arduino startup and optional camera bridge — 30 November
 
