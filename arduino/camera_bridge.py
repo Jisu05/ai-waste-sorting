@@ -51,7 +51,7 @@ class LevelController:
     corrections, then it gives up until reset() (after the next sort or re-enabling).
     """
 
-    def __init__(self, tolerance_px=2.0, max_nudges=20, settle_seconds=1.5, samples=3):
+    def __init__(self, tolerance_px=8.0, max_nudges=20, settle_seconds=0.8, samples=2):
         self.tolerance_px = tolerance_px
         self.max_nudges = max_nudges
         self.settle_seconds = settle_seconds
@@ -66,6 +66,7 @@ class LevelController:
         self.gave_up = False
         self.done_at = float("-inf")
         self.readings = []
+        self.last_command = None  # last nudge sent while the direction was already known
 
     def motion_done(self, now):
         self.done_at = now
@@ -73,8 +74,9 @@ class LevelController:
 
     def tolerance(self):
         # A nudge bigger than twice the tolerance could step over the target forever.
-        # Capped: a slipping stepper can make one nudge look huge, which must not widen "level".
-        return max(self.tolerance_px, min(0.6 * self.step_px, 6.0)) if self.step_px else self.tolerance_px
+        # Coarse and fixed: rough level is enough, and a slipping stepper's odd nudge sizes
+        # must not change what counts as level.
+        return self.tolerance_px
 
     def decide(self, dy, flap1_steps, observed_at):
         """Return '+', '-', 'Z' or None for one fresh level measurement."""
@@ -103,6 +105,12 @@ class LevelController:
             command = "+"
         else:
             command = "+" if -dy * self.sign > 0 else "-"
+            if self.last_command is not None and command != self.last_command:
+                # Overshot zero: a nudge is coarser than wanted, so stop here instead of hunting.
+                self.nudges = 0
+                self.last_command = None
+                return "Z" if flap1_steps != 0 else None
+            self.last_command = command
         self.pending = (command, dy)
         self.nudges += 1
         return command
