@@ -10,3 +10,6 @@ weights/
 *.pt
 datasets/
 arduino/coil_check_logs/
+
+# per-machine camera level reference (key L)
+config/flap_level_ref.json

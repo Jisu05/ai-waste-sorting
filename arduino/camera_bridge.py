@@ -51,7 +51,7 @@ class LevelController:
     corrections, then it gives up until reset() (after the next sort or re-enabling).
     """
 
-    def __init__(self, tolerance_px=2.0, max_nudges=8, settle_seconds=1.5, samples=3):
+    def __init__(self, tolerance_px=2.0, max_nudges=20, settle_seconds=1.5, samples=3):
         self.tolerance_px = tolerance_px
         self.max_nudges = max_nudges
         self.settle_seconds = settle_seconds

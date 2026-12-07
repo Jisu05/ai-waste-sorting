@@ -85,16 +85,19 @@ def tray_taper(frame_bgr, cfg):
     right = (int(w * cfg['right_x'][0]), int(w * cfg['right_x'][1]))
     widths = []
     for band in (cfg['top_rows'], cfg['bottom_rows']):
-        ws = []
+        ys, ws = [], []
         for y in np.linspace(h * band[0], h * band[1], 12).astype(int):
             e = _edges(red, min(y, red.shape[0] - 1), left, right)
             if e is not None:
+                ys.append(y)
                 ws.append(e[1] - e[0])
         if len(ws) < 8:
             return None
-        ws = np.array(ws, np.float32)
-        med = float(np.median(ws))
-        if float(np.median(np.abs(ws - med))) > 3:  # hand or object over an edge
+        # A strongly tilted tray is a trapezoid: the width changes linearly down the band.
+        # Fit that line; a hand or object over an edge leaves large residuals.
+        ys, ws = np.array(ys, np.float32), np.array(ws, np.float32)
+        slope, offset = np.polyfit(ys, ws, 1)
+        if float(np.median(np.abs(ws - (slope * ys + offset)))) > 3:
             return None
-        widths.append(med)
+        widths.append(float(slope * h * (band[0] + band[1]) / 2 + offset))
     return (widths[0] - widths[1]) * 720 / h
