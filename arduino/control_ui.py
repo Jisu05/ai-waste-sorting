@@ -581,5 +581,21 @@ class ControlWindow:
         self.root.destroy()
 
 
+def autostart(window, tries=60):
+    """Connect, confirm 0° (the operator set both flaps to 0 before launching) and start the camera."""
+    if window.port is None:
+        window.toggle_connection()
+    if window.ready and not window.busy and window.steps == (0, 0):
+        window.zero_confirmed.set(True)
+        window.update_controls()
+        window.toggle_camera()
+        return
+    if tries:
+        window.root.after(500, autostart, window, tries - 1)
+
+
 if __name__ == "__main__":
-    ControlWindow(tk.Tk()).root.mainloop()
+    window = ControlWindow(tk.Tk())
+    if "--autostart" in sys.argv:
+        window.root.after(500, autostart, window)
+    window.root.mainloop()
