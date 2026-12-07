@@ -1,7 +1,175 @@
 # Development status and team handoff
 
-Updated: **30 November 2026** (Europe/Rome). Start here before continuing work.
+Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
+
+## Paper route: Flap 2 leads; Flap 1 zero drift — 7 December
+
+**Update:** Flap 1 now tilts to `FLAP1_ANGLE = 80°` (owner: 90° is not
+needed) for Paper/General/Recycling, the `A/B` tests and the UI buttons
+(relabelled ±80°); the nudge limit stays ±90°. In Paper, Flap 2 now holds
+until Flap 1 is back at 0° and closes afterwards. Host simulation: Flap 1
+455 steps; Paper return — Flap 1 at 0 by 6.99 s, Flap 2 starts closing at
+7.03 s; whole `P` 8.2 s. Physical confirmation pending.
+
+At the owner's request the Paper route now sets **Flap 2 first**:
+`moveStaggered()` drives both flaps with independent ramps and starts
+Flap 1 only after Flap 2 has completed `FLAP2_LEAD_PERCENT` (80 %) of its
+steps; the return stays simultaneous. Host simulation at V2: Flap 2 steps
+0.03–1.14 s, Flap 1 starts at 0.87 s (after 136/170 Flap-2 steps) and ends
+at 3.70 s; full `P` 7.6 s; stop aborts; minimum step gap equals the cruise
+period on both flaps. Compiled without warnings and uploaded.
+
+Owner observation (not measured): **Flap 1 does not return exactly to
+physical 0° and loses more steps in one direction than the other.** The step
+counter cannot detect this. The team plans to correct the offset later with
+the camera after each movement. A reference switch on the reserved A0 input
+would be an independent, simpler homing check. The weak IN1/LED-A channel on
+one Flap-1 driver remains the leading electrical suspect for the asymmetric
+step loss.
+
+
+**Hardware session update (same day):** the new firmware was uploaded to
+the Uno (`/dev/cu.usbmodem1201`) and verified over serial (`SPEED V2 200`).
+With GND fixed, the owner reports Flap 1 still **runs cleanly in `+` but
+stutters in `−`**. Flap 2 did not move at all because its two driver boards
+had **no supply**; the owner has fixed that. A scripted run (V1, `L`,
+8×`−`/8×`+`, `K`, 8×`>`/8×`<`) completed with valid firmware output but was
+too fast to observe, so the LED check was slowed to 3 s per state and a
+click-through `arduino/coil_check_ui.py` was added (new `W<hex>`/`U<hex>`
+pin-mask commands, `W-`/`U-` restore; host-tested). The LCD reported
+`WARN LCD_NOT_FOUND -4` on the later boots (it was detected right after the
+first upload), so a loose I²C/LCD wire is likely. Results of the coil check
+are pending.
+
+**Flap 1 coil check result (owner, click-through UI):** all 9 states
+confirmed as expected — every pin D8–D11 alone lights exactly the planned
+LED on driver A (A/B/C/D) and driver B (D/C/B/A), and the two-coil sequence
+is mirrored correctly. Wiring order is therefore **not** the fault. The
+owner observed that **LED A on one Flap-1 driver lights only very dimly**
+(which board, and whether dim-when-on or glowing-when-off, not yet
+recorded). A channel that does not switch fully gives that coil too little
+current and is a plausible cause of the `−` stutter. Next: reseat/replace
+the IN1 jumper of that board; if unchanged, swap IN1/IN2 wires (power off)
+to see whether the weakness follows the wire or stays with the board
+channel; measure IN1 ≈ 5 V when on. The owner is now testing with the
+motor supply raised; advised limit ≈ 6 V at the boards (ULN2003 drops
+≈ 1 V) with motor temperature checks, never 9/12 V for 5-V motors. Flap 2
+coil check not yet run. The newer UI version also logs observed LEDs per
+step to `arduino/coil_check_logs/` (local).
+
+**Flap 2 direction reversed (owner request):** the opening deflection must
+go the other way. `Motor` got a per-motor `sense`; Flap 2 uses `-1`, so the
+same positive step count now turns both Flap-2 shafts the other way.
+Commands, `FLAP2_ANGLE = +30`, POS and UI angles keep their sign. Compiled
+and host-tested (a logical +1 step walks Flap 1 D8+D9→D9+D10 and Flap 2
+D4+D5→D4+D7); uploaded; the owner's next report concerned only Flap 1, so the
+new Flap-2 side is presumably right but not explicitly confirmed. **Flap 1 reversed as well** (owner: the Paper route tipped
+Flap 1 the wrong way). Because Paper and General both use Flap 1 at +90°,
+all three routes swap side together; the earlier `−` stutter is the same
+physical direction but now appears under `+` in the UI. Host tests updated
+(+90° now walks the Flap-1 pin pattern backwards). Uploaded to the Uno; physical
+confirmation of all three routes is pending.
+
+**Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
+**not connected to Arduino GND**. Without a common reference the IN signals
+switch unreliably; a 28BYJ-48 that loses a phase gets ambiguous 180°
+electrical jumps, which matches "runs cleanly one way, binds the other".
+The connection has been restored; a re-test in both directions is still
+pending. Code review found no direction asymmetry in the firmware (same
+sequence, ramp and timing in both directions); the older sketches use the
+same sequence.
+
+Firmware `sorter_test.ino` changes (serial protocol and POS units unchanged,
+UI compatible): `micros()`-scheduled steps measured from the actual previous
+step (no catch-up bursts, no jitter from serial output); 30 ms phase hold
+before every move; constant-acceleration ramp; speed presets via `V`
+(V1 80→120, **V2 100→200 default**, V3 125→250 = previous firmware, all in
+full steps/s); `L`/`K` slow LED phase check for Flap 1/2 that prints the IN
+LEDs expected on driver A and B (`PHASE 1 +1 A=-23- B=-23-`).
+`flap1_diagnostic.py` gained `l` and `v`. Docs: `arduino/README.md`
+(new section on speed and LED check), `arduino/PINOUT.md` (GND mandatory).
+
+Validation: `arduino-cli compile --warnings all` for `arduino:avr:uno`
+passed without warnings (14 090 B flash, 556 B RAM). A host-side C++
+harness compiled the real sketch against mocked Arduino/Serial/LCD and
+checked ±90° moves in all three presets (exact step counts, minimum step
+gap ≥ cruise period, both drivers always receive valid adjacent phase
+pairs in mirrored direction), `moveBoth` (512/170 steps), immediate stop,
+`L` returning to 0 and `+`/`-` nudges. Simulated 0→90° durations: 4.6 s
+(V1), 2.9 s (V2), 2.3 s (V3). The harness lives outside the repository.
+No hardware upload or motor test of the new firmware yet.
+
+CAD observations (parent folder STLs): `Flap1.stl` is a 270 × 270 × 10 mm
+plate with Ø6 axis bores centred on its edges, so its centre of mass lies
+on the axis (empty flap balanced). `Adapter_Motor.stl` has a **round** Ø5
+bore only 5 mm deep in a Ø8 boss, while the 28BYJ-48 shaft has two flats:
+torque transfer relies on friction/glue. A double-D bore with deeper
+engagement is advisable.
+
+Upgrade assessment (not decided): one NEMA 17 per flap (bearing on the
+other side) instead of two coupled 28BYJ-48 removes the two-gearbox
+synchronization problem and gives roughly ten times the torque of one
+28BYJ-48, but needs a bipolar STEP/DIR driver (e.g. TMC2209 or A4988), a
+12-V supply, a D-bore clamping adapter and a firmware port. Next: re-test
+Flap 1 both directions with GND fixed (`L`, then `+`/`-`, then sweep in
+V2, under load also V1), then decide on NEMA 17.
+
+## Supervised Flap 1 ±75° sweep — 7 December
+
+At the owner's request, added `arduino/flap1_sweep.py` for the existing
+Uno firmware. It drives only Flap 1 through `+75.6° → 0° → −75.6° → 0°`
+using 43 of the firmware's 10-full-step commands per side, then repeats
+until the operator quits (or for a chosen `--cycles` count). It pauses
+before **each leg** and after each approximately 8.8° segment for operator
+observation; `q` exits and `Ctrl-C` sends
+`!`. No new Arduino upload is required. The step count cannot detect a
+physical stall or verify that either motor shaft reached the angle.
+The previous live test ended at estimated `+19.3°`; the physical 0° start
+must be restored and confirmed before opening the serial port again.
+The known reverse-direction binding is unresolved, so do not run an
+unobserved loop; cut external motor 5 V if the mechanism jams.
+
+Validation: Python compilation, `--help`, a mocked complete
+`+75.6/0/−75.6/0` cycle (172 serial nudge commands), a simulated operator
+stop at the first 50-step checkpoint, and `git diff --check` passed. No
+live sweep or reverse motor command was run for this change.
+Next: isolate the two motors mechanically and test each direction with
+one driver at a time before attempting the full sweep under load. Measure
+the 5-V rail at the drivers while moving and document which configuration
+first binds.
+
+## Flap 1 directional motor diagnostic — 7 December
+
+The owner reports that both Flap-1 motors run correctly in one direction,
+but bind strongly in the other when used together. This is an operator
+observation, not yet a measured torque or voltage result. Added
+`arduino/flap1_diagnostic.py`, a supervised serial terminal test for the
+already uploaded main sketch. It sends only Flap-1 `+`/`-` commands in
+10-full-step increments (about 1.8°), never Flap-2 or sorting commands,
+and pauses for observation after each increment. It requires the operator
+to confirm the physical 0° start before opening the serial port, which
+resets the Uno. The displayed angle remains a step estimate and cannot
+detect a stall. The [Arduino README](arduino/README.md#flap-1-isoliert-prüfen)
+has the exact run command and isolation sequence.
+
+Validation: Uno R3 detected at `/dev/cu.usbmodem1301`; Python bytecode
+compilation, CLI `--help`, a mocked READY/POS/+/- serial exchange, and
+`git diff --check` passed. On 7 December, the operator confirmed physical
+0° and a clear movement area before the script opened the port. The Uno
+reported `READY` and `POS 0 0`. Eleven supervised `+` nudges advanced the
+reported Flap-1 count to `+110` steps (estimated `+19.3°`); the operator
+observed that **both motors ran freely in this direction**. No `-` movement
+was commanded in this run because the operator had already observed
+strong binding in reverse. The script was exited with `q`; this does not
+de-energize Flap 1 while external motor 5 V remains on. The actual angle,
+torque, supply voltage under load and cause of reverse binding were not
+measured. Next: with power off, uncouple the two
+Flap-1 shafts, test each motor/driver alone in both directions, then both
+uncoupled, then coupled; check driver-board 5 V during movement and look
+for mechanical misalignment, end stops or fighting shafts. Record which
+test first binds before changing speed or wiring. Stop motor 5 V if a
+shaft jams; reconfirm physical 0° before any subsequent reset.
 
 ## Arduino startup and optional camera bridge — 30 November
 

@@ -10,6 +10,9 @@
 // At every reset the current shaft positions are ASSUMED to be 0 degrees.
 // Traffic light (common GND, built-in resistors): red D2, yellow D3, green D12.
 // 16x2 I2C LCD: SDA A4, SCL A5, GND GND, VCC 5V if the module is 5V-rated.
+// Motor diagnosis: L / K = slow LED phase check of flap 1 / flap 2 (4 steps out and back),
+// V = cycle the speed preset (V1 slow, V2 default, V3 previous firmware speed).
+// W<hex> / U<hex> = set flap 1 / flap 2 pins directly for the coil check UI; W- / U- restore.
 
 #include <Wire.h>
 #include <hd44780.h>
@@ -17,9 +20,11 @@
 
 const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolution
 const int HOLD_MS = 1000;
-const int FLAP2_ANGLE = 30;        // change sign if opening direction is reversed
+const int FLAP2_ANGLE = 30;        // opening target; rotation sense is set per motor below
+const long FLAP2_LEAD_PERCENT = 80;  // Paper: flap 1 starts once flap 2 has done this share
 const int NUDGE_STEPS = 10;
-const int FLAP1_LIMIT = 90;
+const int FLAP1_ANGLE = 80;        // tilt for Paper/General/Recycling and the +/- buttons
+const int FLAP1_LIMIT = 90;        // software limit for small manual steps
 const int FLAP2_LIMIT = 30;
 const unsigned long POSITION_INTERVAL_MS = 80;
 const unsigned long STARTUP_MS = 10000;
@@ -30,10 +35,23 @@ const byte LED_GREEN = 12;
 const byte LCD_COLS = 16;
 const byte LCD_ROWS = 2;
 
-// Larger delay means lower speed; tune only after an unloaded direction test.
-const long START_DELAY_US = 8000;
-const long RUN_DELAY_US = 4000;
+// Speeds are full steps per second (2048 per output revolution). A 28BYJ-48 has more
+// torque at lower speed, so the default cruise speed is below the previous 250 steps/s.
+struct SpeedPreset {
+  unsigned int startSps;  // first and last step of every move
+  unsigned int runSps;    // cruise speed after the ramp
+};
+const SpeedPreset SPEEDS[] = {
+  {80, 120},   // V1: slow, largest torque reserve for tests under load
+  {100, 200},  // V2: default, 90 degrees in about 2.8 s
+  {125, 250},  // V3: previous firmware (8000 -> 4000 us per step)
+};
+const byte SPEED_COUNT = sizeof(SPEEDS) / sizeof(SPEEDS[0]);
+const byte DEFAULT_SPEED = 1;
 const long RAMP_STEPS = 80;
+const unsigned long SETTLE_US = 30000;  // hold the phase before the first step of a move
+const long PHASE_CHECK_STEPS = 4;
+const unsigned long PHASE_CHECK_US = 3000000;  // 3 s per state: time to compare both boards
 
 const byte SEQ[4][4] = {
   {1, 1, 0, 0},
@@ -46,13 +64,15 @@ struct Motor {
   byte pins[4];
   byte phase;
   long currentStep;
+  int8_t sense;  // -1 turns the shafts the other way for the same step count
 };
 
-Motor m1 = {{8, 9, 10, 11}, 0, 0};
-Motor m2 = {{4, 5, 6, 7}, 0, 0};
+Motor m1 = {{8, 9, 10, 11}, 0, 0, -1};  // reversed on 7 Dec: Paper/General tipped the wrong way
+Motor m2 = {{4, 5, 6, 7}, 0, 0, -1};  // reversed on 7 Dec: flap 2 must open the other way
 hd44780_I2Cexp lcd;  // detects common I2C backpack address and pin mapping
 bool lcdReady = false;
 bool stopRequested = false;
+byte speedIndex = DEFAULT_SPEED;
 unsigned long lastPositionMs = 0;
 unsigned long startupMs = 0;
 unsigned long lastDotFrame = ~0UL;
@@ -139,30 +159,55 @@ void pollStop() {
 }
 
 void stepOnce(Motor &m, int dir) {
-  m.phase = (m.phase + dir + 4) % 4;
+  m.phase = (m.phase + dir * m.sense + 4) % 4;
   applyPhase(m);
   m.currentStep += dir;
 }
 
-long stepDelay(long index, long total) {
-  long fromEdge = min(index, total - 1 - index);
-  if (fromEdge >= RAMP_STEPS) return RUN_DELAY_US;
-  return START_DELAY_US - (START_DELAY_US - RUN_DELAY_US) * fromEdge / RAMP_STEPS;
+// Busy-wait for a micros() deadline while still accepting the stop command.
+bool waitUntil(unsigned long deadline) {
+  while ((long)(deadline - micros()) > 0) {
+    pollStop();
+    if (stopRequested) return false;
+  }
+  return true;
 }
 
+// Lock the rotors onto their current phase before stepping. A released motor may have
+// drifted; stepping right after power-up can lose or reverse the first step.
+bool settle() {
+  return waitUntil(micros() + SETTLE_US);
+}
+
+// Constant acceleration: speed grows with the square root of the distance from the
+// nearer end of the move, so start and stop are equally gentle.
+unsigned long stepPeriodUs(long index, long total) {
+  const SpeedPreset &s = SPEEDS[speedIndex];
+  long fromEdge = min(index, total - 1 - index);
+  if (fromEdge >= RAMP_STEPS) return 1000000UL / s.runSps;
+  float v0 = s.startSps;
+  float v1 = s.runSps;
+  float v = sqrt(v0 * v0 + (v1 * v1 - v0 * v0) * fromEdge / RAMP_STEPS);
+  return (unsigned long)(1000000.0 / v);
+}
+
+// Each step period is measured from the actual previous step, so serial output or a
+// late wake-up can never produce a burst of fast catch-up steps.
 bool moveSteps(Motor &m, long delta) {
   if (delta == 0) return true;
   applyPhase(m);
+  if (!settle()) return false;
   int dir = delta > 0 ? 1 : -1;
   long total = abs(delta);
+  unsigned long nextStep = micros();
   for (long i = 0; i < total; i++) {
-    pollStop();
-    if (stopRequested) return false;
+    if (!waitUntil(nextStep)) return false;
+    nextStep = micros();
     stepOnce(m, dir);
+    nextStep += stepPeriodUs(i, total);
     publishPosition();
-    delayMicroseconds(stepDelay(i, total));
   }
-  return true;
+  return waitUntil(nextStep);
 }
 
 bool moveToAngle(Motor &m, int angle) {
@@ -188,10 +233,12 @@ bool moveBoth(int angle1, int angle2) {
   if (total == 0) return true;
   if (n1 > 0) applyPhase(m1);
   if (n2 > 0) applyPhase(m2);
+  if (!settle()) return false;
   long done1 = 0, done2 = 0;
+  unsigned long nextStep = micros();
   for (long i = 0; i < total; i++) {
-    pollStop();
-    if (stopRequested) return false;
+    if (!waitUntil(nextStep)) return false;
+    nextStep = micros();
     if (done1 < (i + 1) * n1 / total) {
       stepOnce(m1, d1 > 0 ? 1 : -1);
       done1++;
@@ -200,10 +247,87 @@ bool moveBoth(int angle1, int angle2) {
       stepOnce(m2, d2 > 0 ? 1 : -1);
       done2++;
     }
+    nextStep += stepPeriodUs(i, total);
     publishPosition();
-    delayMicroseconds(stepDelay(i, total));
   }
-  return true;
+  return waitUntil(nextStep);
+}
+
+// Moves two flaps with independent ramps. `follow` starts only after `lead` has completed
+// leadPercent of its steps (100 = one after the other), so flap 2 is set before flap 1 tips.
+bool moveStaggered(Motor &lead, int leadAngle, Motor &follow, int followAngle, long leadPercent) {
+  long dl = angleToSteps(leadAngle) - lead.currentStep;
+  long df = angleToSteps(followAngle) - follow.currentStep;
+  long nl = abs(dl), nf = abs(df);
+  if (nl == 0 && nf == 0) return true;
+  if (nl > 0) applyPhase(lead);
+  if (nf > 0) applyPhase(follow);
+  if (!settle()) return false;
+  long followAfter = nl * leadPercent / 100;
+  long il = 0, iff = 0;
+  bool followStarted = followAfter == 0;
+  unsigned long nextL = micros(), nextF = nextL;
+  while (il < nl || iff < nf) {
+    pollStop();
+    if (stopRequested) return false;
+    if (il < nl && (long)(micros() - nextL) >= 0) {
+      nextL = micros();
+      stepOnce(lead, dl > 0 ? 1 : -1);
+      nextL += stepPeriodUs(il, nl);
+      il++;
+      publishPosition();
+    }
+    if (!followStarted && il >= followAfter) {
+      followStarted = true;
+      nextF = micros();
+    }
+    if (followStarted && iff < nf && (long)(micros() - nextF) >= 0) {
+      nextF = micros();
+      stepOnce(follow, df > 0 ? 1 : -1);
+      nextF += stepPeriodUs(iff, nf);
+      iff++;
+      publishPosition();
+    }
+  }
+  return waitUntil(nextL) && waitUntil(nextF);
+}
+
+// Driver A gets the flap's pins as IN1..IN4, driver B in reverse order (PINOUT.md).
+// Prints which IN LEDs must be lit on each board, e.g. "PHASE 1 +1 A=-23- B=-23-".
+void reportPhase(char flap, const Motor &m) {
+  Serial.print(F("PHASE "));
+  Serial.print(flap);
+  Serial.print(' ');
+  if (m.currentStep >= 0) Serial.print('+');
+  Serial.print(m.currentStep);
+  Serial.print(F(" A="));
+  for (byte i = 0; i < 4; i++) Serial.print(SEQ[m.phase][i] ? (char)('1' + i) : '-');
+  Serial.print(F(" B="));
+  for (byte i = 0; i < 4; i++) Serial.print(SEQ[m.phase][3 - i] ? (char)('1' + i) : '-');
+  Serial.println();
+}
+
+// Very slow out-and-back move so the ULN2003 LEDs and each motor's single steps can be
+// observed. Every board must always show two NEIGHBOURING LEDs (1+2, 2+3, 3+4, 4+1).
+bool phaseCheck(Motor &m, char flap) {
+  showState(MOVING, F("LED CHECK"));
+  applyPhase(m);
+  if (!settle()) return false;
+  reportPhase(flap, m);
+  for (long i = 0; i < 2 * PHASE_CHECK_STEPS; i++) {
+    if (!waitUntil(micros() + PHASE_CHECK_US)) return false;
+    stepOnce(m, i < PHASE_CHECK_STEPS ? 1 : -1);
+    reportPhase(flap, m);
+    publishPosition(true);
+  }
+  return waitUntil(micros() + PHASE_CHECK_US);
+}
+
+void reportSpeed() {
+  Serial.print(F("SPEED V"));
+  Serial.print(speedIndex + 1);
+  Serial.print(' ');
+  Serial.println(SPEEDS[speedIndex].runSps);
 }
 
 bool holdOpen() {
@@ -233,6 +357,44 @@ void reject(const __FlashStringHelper *reason) {
   showState(FAULT, reason);
   Serial.print(F("ERROR "));
   Serial.println(reason);
+  publishPosition(true);
+  Serial.println(F("DONE"));
+}
+
+int readArgument() {
+  unsigned long start = millis();
+  while (millis() - start < 1000) {
+    int c = Serial.read();
+    if (c >= 0) return c;
+  }
+  return -1;
+}
+
+// Coil check: W<hex> / U<hex> drives the four pins of flap 1 / flap 2 directly
+// (bit 0 = D8 / D4 ... bit 3 = D11 / D7) so every wire can be traced to its ULN2003 LED.
+// W- / U- restores normal holding. The step counter is not changed; the next move
+// re-applies the stored phase, so the rotor may settle by up to two steps.
+void coilCheck(Motor &m) {
+  int arg = readArgument();
+  int mask = -1;
+  if (arg >= '0' && arg <= '9') mask = arg - '0';
+  else if (arg >= 'A' && arg <= 'F') mask = arg - 'A' + 10;
+  else if (arg >= 'a' && arg <= 'f') mask = arg - 'a' + 10;
+  if (arg == '-') {
+    if (&m == &m2 && m2.currentStep == 0) releaseMotor(m2);
+    else applyPhase(m);
+    if (atHome()) showState(IDLE, F("READY"));
+    else showState(OPEN, F("FLAP OPEN"));
+    Serial.println(F("COILS RESTORED"));
+  } else if (mask >= 0) {
+    for (byte i = 0; i < 4; i++) digitalWrite(m.pins[i], (mask >> i) & 1);
+    showState(MOVING, F("COIL CHECK"));
+    Serial.print(F("COILS "));
+    Serial.println(mask);
+  } else {
+    reject(F("BAD_COIL_MASK"));
+    return;
+  }
   publishPosition(true);
   Serial.println(F("DONE"));
 }
@@ -270,6 +432,7 @@ void loop() {
       showState(IDLE, F("READY"));
       Serial.println(F("READY"));
       publishPosition(true);
+      reportSpeed();
     } else {
       unsigned long frame = elapsed / DOT_INTERVAL_MS;
       if (frame != lastDotFrame) {
@@ -288,12 +451,24 @@ void loop() {
   if (c == '?') {
     Serial.println(F("READY"));
     publishPosition(true);
+    reportSpeed();
+    return;
+  }
+  if (c == 'V' || c == 'v') {
+    speedIndex = (speedIndex + 1) % SPEED_COUNT;
+    reportSpeed();
+    publishPosition(true);
+    Serial.println(F("DONE"));
     return;
   }
   if (c == '!') {
     showState(FAULT, F("STOPPED"));
     publishPosition(true);
     Serial.println(F("STOPPED"));
+    return;
+  }
+  if (c == 'W' || c == 'w' || c == 'U' || c == 'u') {
+    coilCheck((c == 'W' || c == 'w') ? m1 : m2);
     return;
   }
 
@@ -319,21 +494,23 @@ void loop() {
       Serial.println(F("BUSY"));
       if (c == 'P' || c == 'p') {
         showState(MOVING, F("SORTING PAPER"));
-        completed = moveBoth(90, FLAP2_ANGLE) && holdOpen() && moveBoth(0, 0);
+        // Flap 2 is set first and closes only after flap 1 is back at 0.
+        completed = moveStaggered(m2, FLAP2_ANGLE, m1, FLAP1_ANGLE, FLAP2_LEAD_PERCENT) && holdOpen()
+                    && moveToAngle(m1, 0) && moveToAngle(m2, 0);
       } else {
-        int angle = (c == 'G' || c == 'g') ? 90 : -90;
+        int angle = (c == 'G' || c == 'g') ? FLAP1_ANGLE : -FLAP1_ANGLE;
         showState(MOVING, (c == 'G' || c == 'g') ? F("SORTING GENERAL") : F("SORTING RECYCLE"));
         completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       }
       break;
-    case '1': completed = manualMove(m1, 90); break;
-    case '2': completed = manualMove(m1, -90); break;
+    case '1': completed = manualMove(m1, FLAP1_ANGLE); break;
+    case '2': completed = manualMove(m1, -FLAP1_ANGLE); break;
     case '0': completed = manualMove(m1, 0); break;
     case '3': case 'C': case 'c': completed = manualMove(m2, FLAP2_ANGLE); break;
     case '4': case 'D': case 'd': completed = manualMove(m2, 0); break;
     case 'A': case 'a':
     case 'B': case 'b': {
-      int angle = (c == 'A' || c == 'a') ? 90 : -90;
+      int angle = (c == 'A' || c == 'a') ? FLAP1_ANGLE : -FLAP1_ANGLE;
       showState(MOVING, F("MANUAL TEST"));
       completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       break;
@@ -350,6 +527,14 @@ void loop() {
       completed = manualNudge(m2, target - m2.currentStep);
       break;
     }
+    case 'L': case 'l':
+      if (abs(m1.currentStep) + PHASE_CHECK_STEPS > angleToSteps(FLAP1_LIMIT)) { reject(F("FLAP1_LIMIT")); return; }
+      completed = phaseCheck(m1, '1');
+      break;
+    case 'K': case 'k':
+      if (abs(m2.currentStep) + PHASE_CHECK_STEPS > angleToSteps(FLAP2_LIMIT)) { reject(F("FLAP2_LIMIT")); return; }
+      completed = phaseCheck(m2, '2');
+      break;
     case 'Z': case 'z': m1.currentStep = 0; break;
     case 'X': case 'x': m2.currentStep = 0; break;
     default: reject(F("UNKNOWN_COMMAND")); return;

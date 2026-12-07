@@ -20,6 +20,10 @@ in [PINOUT.md](PINOUT.md).
 Alle vier Treiberplatinen bekommen +5 V und GND aus einem **externen,
 ausreichend belastbaren
 5-V-Netzteil**; das Netzteil-GND wird zusätzlich mit Arduino-GND verbunden.
+**Diese Masseverbindung ist Pflicht:** Ohne sie haben die IN-Signale keinen
+Bezug, einzelne ULN2003-Kanäle schalten unzuverlässig und der Motor verliert
+Phasen. Am 7. Dezember fehlte genau diese Verbindung, während Flap 1 nur in
+einer Richtung sauber lief und in der anderen klemmte.
 Das vorhandene 2-A-Netzteil ist ein sinnvoller Ausgangspunkt, sofern seine
 5 V unter Last stabil bleiben. Die Motoren nicht aus Arduino-I/O-Pins oder
 dem USB-Anschluss speisen. Die Ausgänge der Treiberplatinen **nicht**
@@ -216,14 +220,138 @@ starten. Diese Buttons
 erfordern laut Schrittzählern geschlossene Flaps. Ein anschließender
 Sortierablauf schaltet auf Rot, bis die Rückfahrt abgeschlossen ist.
 
-`Paper` bewegt Flap 1 auf +90° und Flap 2 auf den konfigurierten Öffnungswinkel
-(anfangs +30°), wartet eine Sekunde und fährt beide zurück. `General` bewegt
-nur Flap 1 auf +90°, `Recycling` auf −90°, jeweils mit Rückfahrt. Ein
+Die Drehrichtung beider Flaps ist in der Firmware umgedreht (`sense = -1` bei
+`m1` und `m2`, 7. Dezember): Paper/General kippten Flap 1 zur falschen Seite,
+Flap 2 öffnete falsch herum. Bei falscher Richtung dort das Vorzeichen ändern,
+nicht die Verdrahtung. Folge für Flap 1: Paper und General kippen gemeinsam auf
+die bisherige Recycling-Seite und Recycling auf die bisherige Paper-Seite;
+ein vorher in `−` beobachtetes Stottern erscheint physisch gleich, in der UI
+aber jetzt unter `+`. `Paper` stellt zuerst Flap 2 auf den konfigurierten Öffnungswinkel
+(`FLAP2_ANGLE`, +30°); Flap 1 startet erst, wenn Flap 2 `FLAP2_LEAD_PERCENT`
+(80 %) seines Wegs gefahren ist, und kippt dann auf `FLAP1_ANGLE` (+80°;
+100 % = streng nacheinander). Nach einer Sekunde fährt zuerst Flap 1 auf 0°,
+erst danach schließt Flap 2. Simuliert bei V2: Flap 2 steht nach ca. 1,1 s,
+Flap 1 nach ca. 3,4 s; Flap 1 ist bei ca. 7,0 s zurück, gesamter Ablauf
+ca. 8,2 s. `General` bewegt
+nur Flap 1 auf +80°, `Recycling` auf −80°, jeweils mit Rückfahrt. Ein
 Sortierablauf startet nur, wenn beide Schrittzähler 0 melden. Die Einzelbuttons
-fahren Flap 1 auf +90°, −90° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
+fahren Flap 1 auf +80°, −80° oder 0° und Flap 2 auf seinen Öffnungswinkel oder
 0°. Die Schrittbuttons ändern um 10 Vollschritte (ca. 1,8°). `Stopp` hält
 eine laufende Schrittfolge an; anschließend müssen die Klappen kontrolliert
 und gegebenenfalls einzeln zurückgefahren werden.
+
+### Flap 1 isoliert prüfen
+
+Bei asymmetrischem Lauf zuerst **ohne Kamera und ohne Sortierablauf** das
+Terminalskript verwenden. Der Haupt-Sketch bleibt auf dem Uno; das Skript
+sendet ausschließlich die vorhandenen `+`/`-`-Befehle für Flap 1 (jeweils
+10 Vollschritte, etwa 1,8°). Flap 2 bekommt keinen Bewegungsbefehl.
+Steuerfenster und Serial Monitor vorher schließen, da der Port nur einmal
+geöffnet werden kann.
+
+```bash
+.venv/bin/python arduino/flap1_diagnostic.py
+```
+
+Das Skript verlangt vor dem Verbinden die Bestätigung `ZERO`, denn beim
+Öffnen des Ports startet der Uno neu und nimmt die aktuelle Lage als 0° an.
+Danach jeweils nur `+` oder `-` eingeben und die beiden Wellen nach **jedem**
+Schritt beobachten; `?` zeigt den Schrittzähler, `q` beendet. Der angezeigte
+Winkel ist keine Messung: Ein blockierter Motor kann Schritte verlieren,
+während der Zähler weiterläuft. Bei Klemmen die **externe Motorversorgung
+abschalten** und die physische Lage prüfen. Auch nach `q` hält der Haupt-Sketch
+Flap 1 weiter bestromt, solange die Motorversorgung eingeschaltet ist.
+
+Wenn eine Richtung klemmt: stromlos machen, die mechanische Kopplung lösen
+und jede Welle frei in beide Richtungen prüfen. Danach
+Treiber A und B **einzeln** testen (jeweils den anderen Treiber nur bei
+ausgeschalteter USB- und 5-V-Versorgung abstecken). Laufen beide einzeln,
+aber gekoppelt nicht, Kopplung/Versatz/Anschläge prüfen. Klemmt schon eine
+einzelne Welle, Treiber-Eingänge, Motorstecker und 5 V direkt am Treiber
+während der Bewegung prüfen. Die fünfpoligen Motorstecker bleiben auf
+ihren eigenen ULN2003-Boards und werden nicht umgepolt.
+
+### Laufruhe, Geschwindigkeit und LED-Phasentest
+
+Der Haupt-Sketch taktet jeden Schritt über `micros()` relativ zum tatsächlich
+ausgeführten vorherigen Schritt. Serielle Ausgaben verlängern damit keine
+Schrittpause, und nach einer Verzögerung folgen keine schnellen
+Aufholschritte. Vor jeder Bewegung hält er die aktuelle Phase 30 ms, damit
+der Rotor einrastet (wichtig für das bei 0° stromlose Flap 2). Die Rampe
+beschleunigt mit konstanter Beschleunigung statt linear in der Pausenzeit.
+
+`V` wechselt die Geschwindigkeitsstufe (Vollschritte/s, nach Reset wieder V2):
+
+| Stufe | Start → Fahrt | 0° → 90° | Zweck |
+| --- | --- | --- | --- |
+| V1 | 80 → 120 | ca. 4,6 s | größte Drehmomentreserve für Tests unter Last |
+| V2 | 100 → 200 | ca. 2,9 s | Standard |
+| V3 | 125 → 250 | ca. 2,3 s | Geschwindigkeit der vorherigen Firmware |
+
+Die Zeiten stammen aus einer Simulation des Sketches, nicht aus einer Messung.
+Ein 28BYJ-48 hat bei kleinerer Drehzahl mehr Drehmoment. Klemmt eine Klappe
+auch in V1, ist eher Verdrahtung oder Mechanik die Ursache als fehlendes
+Drehmoment.
+
+`L` (Flap 1) bzw. `K` (Flap 2) fährt vier sehr langsame Schritte (3 s je
+Schritt) hin und wieder zurück; die Ampel ist währenddessen rot und meldet je Schritt z. B.
+`PHASE 1 +1 A=-23- B=-23-`: Diese IN-LEDs (LED A–D = IN1–IN4) müssen auf
+Treiber A bzw. B leuchten. Auf jeder Platine müssen immer **zwei benachbarte**
+LEDs leuchten (1+2, 2+3, 3+4, 4+1). Leuchtet 1+3 oder 2+4, bleibt eine LED
+dunkel oder weicht das Muster von der Meldung ab, ist die IN-Verdrahtung
+dieser Platine falsch. Die LEDs werden aus der Motor-5V versorgt; für den Test
+muss sie eingeschaltet sein. Bei der langsamen Fahrt lässt sich auch an jedem
+Motorgehäuse fühlen, ob er jeden Schritt sauber mitmacht. Im
+`flap1_diagnostic.py` lösen `l` und `v` diese Befehle aus.
+
+### Spulen-Check per Klick (alle vier Treiber)
+
+```bash
+.venv/bin/python arduino/coil_check_ui.py            # beide Flaps
+.venv/bin/python arduino/coil_check_ui.py --flap 1   # nur Flap 1
+```
+
+Das Fenster setzt pro Klick auf **Next** genau ein Pin-Muster und zeigt groß,
+welche LEDs (A–D = IN1–IN4) auf Treiber A und Treiber B leuchten müssen:
+zuerst jede Arduino-Leitung einzeln (D8–D11, dann D4–D7), danach die normale
+Zwei-Spulen-Schrittfolge. So lässt sich jedes Kabel einer LED zuordnen.
+Für jeden Schritt klickt man in der „Ist“-Reihe die LEDs an, die
+tatsächlich leuchten, hakt an, ob der Motor am jeweiligen Treiber getickt hat,
+und kann eine Notiz ergänzen. „Speichern & Next“ schreibt Soll und Ist in eine
+CSV unter `arduino/coil_check_logs/` (lokal, nicht in Git) und ins Terminal.
+Aus den Einzelleitungs-Schritten lässt sich ablesen, auf welcher LED jedes
+Kabel tatsächlich ankommt. Eine nur schwach leuchtende LED deutet auf einen
+Kanal hin, der nicht voll durchschaltet (Steckkontakt am IN-Pin, Lötstelle
+oder ULN2003-Kanal); das in der Notiz vermerken. Die UI nutzt die Firmware-Befehle `W<hex>`/`U<hex>` (Bit 0 = D8
+bzw. D4 … Bit 3 = D11 bzw. D7) und stellt am Ende bzw. beim Schließen mit
+`W-`/`U-` den Normalzustand her. Die Klappen bewegen sich dabei nur um
+Bruchteile eines Grads; der Schrittzähler ändert sich nicht. Steuerfenster
+und Serial Monitor vorher schließen; Motor-5V muss an sein.
+
+### Flap 1 zwischen +75°, 0° und −75° fahren
+
+Das beaufsichtigte Skript benutzt den unveränderten Haupt-Sketch und fährt
+Flap 1 wiederholt `+75,6° → 0° → −75,6° → 0°`. Die Abweichung von 75°
+kommt von den vorhandenen 10er-Schrittbefehlen (43 × 10 Schritte pro Seite).
+**Vor jeder Teilfahrt und nach jeweils etwa 9°** verlangt es Enter; mit
+`q` kann der nächste Abschnitt ausgelassen und der Test beendet werden.
+`Ctrl-C` fordert Stopp
+an; bei mechanischem Klemmen die externe Motor-5-V-Versorgung unmittelbar
+abschalten. Flap 2 erhält keinen Fahrbefehl.
+
+```bash
+.venv/bin/python arduino/flap1_sweep.py --cycles 1
+```
+
+Ohne `--cycles` wiederholt das Skript die Folge bis `q`, immer mit Pause vor
+jedem Abschnitt. Vor dem Start die physische 0°-Lage herstellen: Der letzte
+beaufsichtigte Test endete laut Schrittzähler bei +19,3°, und ein Reset
+allein fährt die Klappe nicht zurück. Die bekannten Probleme beim Fahren
+in Gegenrichtung können durch den Schrittzähler **nicht** erkannt werden.
+Deshalb erst die Kopplung bzw. beide Motoren einzeln prüfen und den Sweep
+nur mit beobachteter, freier Mechanik ausführen. Auch nach dem Schließen
+des Skripts hält der Haupt-Sketch Flap 1 bestromt, solange externe Motor-5 V
+eingeschaltet sind.
 
 ## Optionaler Kamera-Testmodus
 
@@ -272,6 +400,9 @@ Seriell bei 9600 Baud: `P/G/R` = Sortierabläufe, `Y` = Analyseanzeige,
 `1/2/0` = Flap 1 direkt,
 `3/4` = Flap 2 auf/zu, `+/-` und `>/<` = kleine Schritte,
 `Z/X` = Zähler nullen, `!` = Stopp, `?` = Status.
+`L/K` = LED-Phasentest Flap 1/Flap 2, `V` = Geschwindigkeitsstufe,
+`W<hex>/U<hex>` = Pins von Flap 1/Flap 2 direkt setzen (Spulen-Check),
+`W-/U-` = Normalzustand.
 Die bisherigen Befehle `A/B/C/D` bleiben erhalten. Der Sketch sendet
 `POS <flap1-schritte> <flap2-schritte>` während der Bewegung und am Ende
 `DONE` oder `STOPPED`. `ERROR NOT_HOME` weist einen Sortierablauf mit

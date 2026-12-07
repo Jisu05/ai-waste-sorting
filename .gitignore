@@ -9,3 +9,4 @@ runs/
 weights/
 *.pt
 datasets/
+arduino/coil_check_logs/

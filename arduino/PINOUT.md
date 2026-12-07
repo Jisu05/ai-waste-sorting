@@ -62,7 +62,9 @@ steht noch aus.
 
 - **Uno:** per USB. **Vier ULN2003-Boards:** parallel an ein geregeltes,
   externes **5-V-Netzteil**, als neue Netzteilwahl mit 3 A Reserve.
-  Netzteil-GND zusätzlich mit Uno-GND verbinden. Externe Motor-5 V bei
+  Netzteil-GND zusätzlich mit Uno-GND verbinden (**Pflicht**: ohne gemeinsame
+  Masse schalten die ULN2003-Eingänge undefiniert; Symptom am 7. Dezember:
+  Flap 1 lief nur in einer Richtung sauber). Externe Motor-5 V bei
   USB-Betrieb nicht mit dem Uno-5V-Pin verbinden. Spannung an den Boards
   beim Fahren prüfen; keine 9/12 V für 5-V-Motoren.
 - **D0/D1** bleiben für USB-Serial frei; **D13, A2, A3** sind derzeit frei.
@@ -82,7 +84,10 @@ Motorbetrieb danach:
 1. USB und externe 5 V ausschalten; beide Klappen auf die echte
    0°-Position stellen. Flap 1 wird beim Start des Haupt-Sketches sofort
    bestromt, Flap 2 bei 0° nicht.
-2. Pro Klappe Treiber A und B **einzeln**, jeweils nach stromlosem
+2. Mit eingeschalteter Motor-5V per `L`/`K` den LED-Phasentest fahren:
+   Jede Platine muss die gemeldeten, benachbarten LEDs zeigen
+   ([Details](README.md#laufruhe-geschwindigkeit-und-led-phasentest)).
+   Pro Klappe Treiber A und B **einzeln**, jeweils nach stromlosem
    Umstecken, mit den kleinen Schrittbuttons testen. Die Wellen müssen
    mechanisch passend zueinander drehen. Vor dem Koppeln wieder auf
    die echte 0°-Position stellen.
