@@ -46,6 +46,25 @@ G/R cycles, camera reading after each, to get px/step per direction and the
 lost steps per cycle; (4) then decide the correction (single move of the
 measured step count instead of 10-step nudges).
 
+### Supervised calibration run (same evening)
+
+Current `main` firmware uploaded to the Uno (15 068 B, verified). Run with
+`arduino/level_calibration.py` (new; CSV in `runs/`, not tracked), motor power
+on, empty tray. Taper after each 10-step nudge of Flap 1 (start +11.6 px):
++10 → +9.8, +20 → +8.9, +30 → +8.6, back +20 → +10.2, +10 → +17.9,
+0 → +11.3, −10 → +4.5, −20 → +3.1, −30 → +10.4, back −20 → +11.0,
+−10 → +17.6, 0 → +18.1 px (std per reading ≤0.21 px). The readings are
+**not monotonic** in the commanded steps: the flap does not follow 10-step
+nudges reliably (owner also saw almost no movement on these small moves).
+After 3× G and 3× R the firmware still reported 0 steps, but the camera
+image shows Flap 1 visibly tilted (roughly 15–25°, estimate from the
+trapezoid); the edges then fall outside the search windows, so 5 of 6
+readings were invalid. Conclusion: the 28BYJ-48 pair loses many steps on
+the ±80° routes, and also on small moves; a camera correction built on
+10-step nudges cannot work until the drive follows commands. Camera
+re-zeroing only needs to be approximate (owner), but the drive must first
+be reliable (torque/mechanics or the planned NEMA 17).
+
 ## Team handoff after merging the c920e-round2 work — 7 December
 
 `main` (491e9fc) now merges the owner's Arduino work with a teammate's
