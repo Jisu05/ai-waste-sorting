@@ -256,6 +256,31 @@ einzelne Welle, Treiber-Eingänge, Motorstecker und 5 V direkt am Treiber
 während der Bewegung prüfen. Die fünfpoligen Motorstecker bleiben auf
 ihren eigenen ULN2003-Boards und werden nicht umgepolt.
 
+### Flap 1 zwischen +75°, 0° und −75° fahren
+
+Das beaufsichtigte Skript benutzt den unveränderten Haupt-Sketch und fährt
+Flap 1 wiederholt `+75,6° → 0° → −75,6° → 0°`. Die Abweichung von 75°
+kommt von den vorhandenen 10er-Schrittbefehlen (43 × 10 Schritte pro Seite).
+**Vor jeder Teilfahrt und nach jeweils etwa 9°** verlangt es Enter; mit
+`q` kann der nächste Abschnitt ausgelassen und der Test beendet werden.
+`Ctrl-C` fordert Stopp
+an; bei mechanischem Klemmen die externe Motor-5-V-Versorgung unmittelbar
+abschalten. Flap 2 erhält keinen Fahrbefehl.
+
+```bash
+.venv/bin/python arduino/flap1_sweep.py --cycles 1
+```
+
+Ohne `--cycles` wiederholt das Skript die Folge bis `q`, immer mit Pause vor
+jedem Abschnitt. Vor dem Start die physische 0°-Lage herstellen: Der letzte
+beaufsichtigte Test endete laut Schrittzähler bei +19,3°, und ein Reset
+allein fährt die Klappe nicht zurück. Die bekannten Probleme beim Fahren
+in Gegenrichtung können durch den Schrittzähler **nicht** erkannt werden.
+Deshalb erst die Kopplung bzw. beide Motoren einzeln prüfen und den Sweep
+nur mit beobachteter, freier Mechanik ausführen. Auch nach dem Schließen
+des Skripts hält der Haupt-Sketch Flap 1 bestromt, solange externe Motor-5 V
+eingeschaltet sind.
+
 ## Optionaler Kamera-Testmodus
 
 Nach `READY` und Bestätigung der echten 0°-Stellung im Steuerfenster auf

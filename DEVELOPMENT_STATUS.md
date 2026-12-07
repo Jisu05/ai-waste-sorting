@@ -3,6 +3,30 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Supervised Flap 1 ±75° sweep — 7 December
+
+At the owner's request, added `arduino/flap1_sweep.py` for the existing
+Uno firmware. It drives only Flap 1 through `+75.6° → 0° → −75.6° → 0°`
+using 43 of the firmware's 10-full-step commands per side, then repeats
+until the operator quits (or for a chosen `--cycles` count). It pauses
+before **each leg** and after each approximately 8.8° segment for operator
+observation; `q` exits and `Ctrl-C` sends
+`!`. No new Arduino upload is required. The step count cannot detect a
+physical stall or verify that either motor shaft reached the angle.
+The previous live test ended at estimated `+19.3°`; the physical 0° start
+must be restored and confirmed before opening the serial port again.
+The known reverse-direction binding is unresolved, so do not run an
+unobserved loop; cut external motor 5 V if the mechanism jams.
+
+Validation: Python compilation, `--help`, a mocked complete
+`+75.6/0/−75.6/0` cycle (172 serial nudge commands), a simulated operator
+stop at the first 50-step checkpoint, and `git diff --check` passed. No
+live sweep or reverse motor command was run for this change.
+Next: isolate the two motors mechanically and test each direction with
+one driver at a time before attempting the full sweep under load. Measure
+the 5-V rail at the drivers while moving and document which configuration
+first binds.
+
 ## Flap 1 directional motor diagnostic — 7 December
 
 The owner reports that both Flap-1 motors run correctly in one direction,
