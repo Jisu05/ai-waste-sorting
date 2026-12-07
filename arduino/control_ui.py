@@ -47,7 +47,8 @@ class ControlWindow:
         self.camera_last_decision = ""
 
         self.port_name = tk.StringVar()
-        self.camera_index = tk.StringVar(value="2")  # C920e on this PC
+        # C920e: index 2 on the Windows PC, 0 on the Mac (1 and 2 there are FaceTime/iPhone).
+        self.camera_index = tk.StringVar(value="0" if sys.platform == "darwin" else "2")
         self.auto_sort = tk.BooleanVar(value=False)
         # Flap 1 auto level from the camera's tray-edge measurement (nudge +/-, then Z).
         self.auto_level = tk.BooleanVar(value=False)  # experimental: edge noise ~ one nudge

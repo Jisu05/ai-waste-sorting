@@ -37,14 +37,38 @@ def tray_top_edge(frame_bgr, x_range, y_range, step=4):
     return y0 + 1 + med + 0.5
 
 
-def _edges(red, row, left, right):
-    """Foam left/right edge x in one row: orange (high red) -> dark foam -> orange."""
-    dl = np.diff(red[row, left[0]:left[1]])
-    dr = np.diff(red[row, right[0]:right[1]])
-    i, j = int(np.argmin(dl)), int(np.argmax(dr))
-    if -dl[i] < 20 or dr[j] < 20:
+def _first_rise(profile, run=6, inner=30, contrast=60):
+    """Sub-pixel index where a profile starting on dark foam first rises to the orange wall.
+
+    The profile runs from inside the tray outwards. The edge is the first crossing of the level
+    halfway between foam and wall that stays above it for `run` pixels, so a light speck on the
+    foam or a second bright edge further out (cutting mat, tape) cannot be taken for it.
+    """
+    foam = float(np.median(profile[:inner]))
+    wall = float(np.percentile(profile, 90))
+    if wall - foam < contrast:
         return None
-    return left[0] + i, right[0] + j
+    mid = (foam + wall) / 2
+    above = profile > mid
+    sustained = np.lib.stride_tricks.sliding_window_view(above, run).all(axis=1)
+    starts = np.nonzero(sustained[1:] & ~above[:len(sustained) - 1])[0] + 1
+    if not len(starts):
+        return None
+    i = int(starts[0])
+    a, b = profile[i - 1], profile[i]
+    return i - 1 + (mid - a) / (b - a)
+
+
+def _edges(red, row, left, right):
+    """Foam left/right edge x (sub-pixel) in one row: orange (high red) -> dark foam -> orange.
+
+    Each window must start (left: end) on the foam; the search runs from there outwards.
+    """
+    xl = _first_rise(red[row, left[0]:left[1]][::-1])
+    xr = _first_rise(red[row, right[0]:right[1]])
+    if xl is None or xr is None:
+        return None
+    return left[1] - 1 - xl, right[0] + xr
 
 
 def tray_taper(frame_bgr, cfg):

@@ -3,6 +3,49 @@
 Updated: **7 December 2026** (Europe/Rome). Start here before continuing work.
 Repository: [lbgreen/ai-waste-sorting](https://github.com/lbgreen/ai-waste-sorting), **public** by the owner's latest instruction.
 
+## Flap 1 camera level measurement analysed — 7 December (evening)
+
+Team goal stated by the owner: make recognition as accurate as possible and
+re-zero Flap 1 with the camera, because its steppers lose steps in one
+direction. Analysis on the Mac with the C920 (index **0** here; 1 = FaceTime,
+2 = iPhone; the control window now defaults to 0 on macOS, still 2 on Windows):
+
+- **What the white tapes are:** they sit on the fixed side walls beside the
+  Flap-1 axle hubs (left magenta, right black), so they do not move with the
+  flap. They only show whether the camera moved (`level_marks` lines).
+- **Camera has moved** since `level_marks` were drawn: both tapes are about
+  34 px left and 10–17 px higher than the lines. Redraw the marks and save a
+  new level reference before trusting any level reading.
+- **No level reference exists on this Mac** (`config/flap_level_ref.json`
+  missing, config default 0.0). The current reading, +11.4 px, is therefore
+  camera keystone plus flap tilt; it does not say the flap is off by that
+  much. The fixed box rim was too noisy on the right side (cutting mat,
+  ±13 px) to separate camera pitch from flap tilt, so the reference has to
+  be set with the flap verified level by hand (spirit level), then `L`.
+- **Edge search fixed** (`waste_sorter/level.py`): the right window reached
+  past the orange wall onto the cutting mat, and dust specks on the foam gave
+  edge jumps as strong as the real edge (max 48 vs ~50 per pixel), so the
+  old strongest-jump search picked wrong edges. It now runs from the foam
+  outwards, takes the first half-level crossing that stays on the wall for
+  6 px, and interpolates sub-pixel. Same live camera, same scene, 120 frames:
+  old 116/120 valid, std 0.72 px, range 11–15 px; new 120/120 valid, std
+  **0.08 px**, 5.3 ms per frame. New `tests/test_level.py` (synthetic tray
+  with cutting mat, grid lines and specks): new code passes 4/4, old code
+  fails 2/4. All 24 unit tests pass.
+- **Expected sensitivity (estimate, not measured):** from the C920 field of
+  view and the flap's image size, about 5–6 px taper per degree, i.e. about
+  1 px per full step (0.176°). The existing nudge is 10 steps, so the
+  auto-level tolerance becomes about 6 px ≈ 1°. Not yet measured: px per
+  step in each direction and the drift per sort; both need a supervised run
+  with motor power.
+
+Next: (1) upload the current `main` firmware (Uno still has the 50° build);
+(2) flap level by hand → `Z`, then `L` in the camera window and redraw
+`level_marks`; (3) measured run: nudges ±10/20/30 steps and repeated
+G/R cycles, camera reading after each, to get px/step per direction and the
+lost steps per cycle; (4) then decide the correction (single move of the
+measured step count instead of 10-step nudges).
+
 ## Team handoff after merging the c920e-round2 work — 7 December
 
 `main` (491e9fc) now merges the owner's Arduino work with a teammate's
