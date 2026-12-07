@@ -20,12 +20,12 @@
 
 const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolution
 const int HOLD_MS = 1000;
-const int FLAP2_ANGLE = 30;        // opening target; rotation sense is set per motor below
+const int FLAP2_ANGLE = 50;        // opening target; rotation sense is set per motor below
 const long FLAP2_LEAD_PERCENT = 80;  // Paper: flap 1 starts once flap 2 has done this share
 const int NUDGE_STEPS = 10;
 const int FLAP1_ANGLE = 80;        // tilt for Paper/General/Recycling and the +/- buttons
 const int FLAP1_LIMIT = 90;        // software limit for small manual steps
-const int FLAP2_LIMIT = 30;
+const int FLAP2_LIMIT = 50;
 const unsigned long POSITION_INTERVAL_MS = 80;
 const unsigned long STARTUP_MS = 10000;
 const unsigned long DOT_INTERVAL_MS = 400;

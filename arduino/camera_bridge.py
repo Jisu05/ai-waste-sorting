@@ -40,3 +40,68 @@ def route_for_event(event, now=None):
     if status == "UNSURE" and category != "general":
         return None
     return ROUTES.get(category)
+
+
+class LevelController:
+    """Bring flap 1 back to level from the camera's tray-edge offset (dy, pixels).
+
+    Each correction is one existing firmware nudge ('+' or '-', about 1.8 degrees). Which
+    nudge moves the edge which way is learned from the first nudge. When the edge is within
+    tolerance the current position becomes flap 1's zero ('Z'). At most `max_nudges`
+    corrections, then it gives up until reset() (after the next sort or re-enabling).
+    """
+
+    def __init__(self, tolerance_px=2.0, max_nudges=8, settle_seconds=1.5, samples=3):
+        self.tolerance_px = tolerance_px
+        self.max_nudges = max_nudges
+        self.settle_seconds = settle_seconds
+        self.samples = samples  # median of this many fresh readings per decision
+        self.sign = None  # edge change (sign) per '+' nudge
+        self.step_px = None  # edge change size per nudge
+        self.reset()
+
+    def reset(self):
+        self.pending = None
+        self.nudges = 0
+        self.gave_up = False
+        self.done_at = float("-inf")
+        self.readings = []
+
+    def motion_done(self, now):
+        self.done_at = now
+        self.readings = []
+
+    def tolerance(self):
+        # A nudge bigger than twice the tolerance could step over the target forever.
+        return max(self.tolerance_px, 0.6 * self.step_px) if self.step_px else self.tolerance_px
+
+    def decide(self, dy, flap1_steps, observed_at):
+        """Return '+', '-', 'Z' or None for one fresh level measurement."""
+        if self.gave_up or observed_at < self.done_at + self.settle_seconds:
+            return None
+        # A bumped desk or a passing hand gives single bad readings: decide on a median.
+        self.readings.append(dy)
+        if len(self.readings) < self.samples:
+            return None
+        dy = sorted(self.readings)[len(self.readings) // 2]
+        self.readings = []
+        if self.pending is not None:
+            command, before = self.pending
+            change = dy - before
+            if abs(change) >= 0.3:
+                self.sign = (1 if change > 0 else -1) * (1 if command == "+" else -1)
+                self.step_px = abs(change)
+            self.pending = None
+        if abs(dy) <= self.tolerance():
+            self.nudges = 0
+            return "Z" if flap1_steps != 0 else None
+        if self.nudges >= self.max_nudges:
+            self.gave_up = True
+            return None
+        if self.sign is None:
+            command = "+"
+        else:
+            command = "+" if -dy * self.sign > 0 else "-"
+        self.pending = (command, dy)
+        self.nudges += 1
+        return command

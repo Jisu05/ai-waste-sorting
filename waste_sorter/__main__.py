@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from .decision import Item, Decision, Gate, Voter, assess, merge_same_bin, VALID
+from .level import tray_taper
 
 
 def main():
@@ -55,6 +56,17 @@ def main():
     last_command = '-'
     last_status_event = None
     sequence = 0
+    raised = False
+    still = 0  # consecutive still frames, for automatic empty-tray calibration
+    auto_calibrations = 0
+    # Flap 1 level check: tray taper (top width - bottom width) vs. its value when level
+    # (about 0 for a camera straight above; key L saves the current value as level).
+    level_cfg = cfg.get('level_check')
+    level_ref_file = Path('config/flap_level_ref.json')
+    saved_ref = json.loads(level_ref_file.read_text()) if level_ref_file.is_file() else {}
+    level_ref = saved_ref.get('taper_px', level_cfg.get('ref_taper_px', 0.0) if level_cfg else None)
+    level_taper = None
+    last_level_print = 0.0
     session = time.strftime('%Y%m%d-%H%M%S')
     try:
         while True:
@@ -73,6 +85,7 @@ def main():
             previous = gray.copy()
             if motion:
                 scene_revision += 1
+            still = 0 if motion else still + 1
             regions = []
             if background is not None:
                 mask = (cv2.absdiff(gray, background) > cfg['foreground_pixel_threshold']).astype('uint8')*255
@@ -81,11 +94,13 @@ def main():
                 regions = [cv2.boundingRect(c) for c in contours
                            if cv2.contourArea(c) > gray.size*cfg['min_region_fraction']]
             items, boxes = [], []
+            seen = 0
             if model is not None:
                 merge = cfg.get('bin_merge', False)
                 result = model.predict(crop, conf=0.1 if merge else cfg['candidate_threshold'],
                                        device=args.device, imgsz=640,
                                        max_det=4*(cfg['max_objects']+1), verbose=False)[0]
+                seen = sum(float(c) >= cfg.get('auto_empty_max_conf', 0.2) for c in result.boxes.conf)
                 raw = [(tuple(map(int, box.xyxy[0].tolist())), result.names[int(box.cls.item())],
                         float(box.conf.item())) for box in result.boxes]
                 if merge:
@@ -98,6 +113,23 @@ def main():
                     destination = cfg['rules'].get(label) if cfg['site_verified'] else None
                     items.append(Item(label, score, destination, label in cfg['unsupported_labels']))
                     boxes.append(coords)
+            # Automatic empty-tray recalibration (B is pressed once at start, then not needed): if the
+            # model sees nothing at all for a still second while the empty reference differs (flap returned
+            # slightly tilted, shadow changed), the current image becomes the new empty reference. An object
+            # the model cannot see at all would also be absorbed, so the screen counts these.
+            if (model is not None and background is not None and regions and seen == 0
+                    and cfg.get('auto_empty_frames', 0) and still >= cfg['auto_empty_frames']):
+                background = gray.copy()
+                regions = []
+                auto_calibrations += 1
+            level_taper = None
+            if level_cfg and seen == 0 and still >= level_cfg.get('settle_frames', 10):
+                level_taper = tray_taper(frame, level_cfg)
+            if (args.status_json and level_taper is not None and level_ref is not None
+                    and time.monotonic() - last_level_print >= 0.5):
+                last_level_print = time.monotonic()
+                print(json.dumps({'type': 'level', 'dy_px': round(level_taper - level_ref, 2),
+                                  'observed_at': last_level_print}), flush=True)
             # Conservative one foreground region per detection. This is a heuristic,
             # not proof that hidden or transparent objects are absent.
             complete = background is not None and not motion and len(regions) <= cfg['max_objects']
@@ -118,6 +150,13 @@ def main():
                 for aa,bb,cc,dd in boxes[i+1:]:
                     if min(c,cc)>max(a,aa) and min(d,dd)>max(b,bb):
                         complete = False
+            # Device mode (config trust_detector): one detected object on a still, calibrated tray is
+            # enough. Transparent bottles and shadows split the background-difference regions, which
+            # otherwise blocked every decision; the region count is then reported as the box count.
+            region_count = len(regions)
+            if model is not None and cfg.get('trust_detector') and background is not None and not motion and boxes:
+                complete = len(boxes) == 1 and items[0].label not in cfg['non_waste_labels']
+                region_count = len(boxes)
             # Camera-only mode: localized separated foreground is explicitly unknown.
             if model is None:
                 boxes = [(x,y,x+ww,y+hh) for x,y,ww,hh in regions]
@@ -132,12 +171,12 @@ def main():
             if time.monotonic()-started > cfg['max_gap_seconds']:
                 decision = Decision('WARNING_DETECTION', reason='Inference too slow; stale observation')
             shown, command = gate.update(decision, signature, time.monotonic())
-            status_event = (shown.status, shown.category, len(items), len(regions),
+            status_event = (shown.status, shown.category, len(items), region_count,
                             complete, empty, background is not None, scene_revision)
             if args.status_json and status_event != last_status_event:
                 print(json.dumps({'type': 'scene', 'status': shown.status,
                                   'category': shown.category, 'detected_count': len(items),
-                                  'foreground_count': len(regions), 'complete': bool(complete),
+                                  'foreground_count': region_count, 'complete': bool(complete),
                                   'empty': bool(empty), 'calibrated': background is not None,
                                   'scene_revision': scene_revision}),
                       flush=True)
@@ -147,12 +186,15 @@ def main():
                 last_command = command
                 print(json.dumps({'event_id': f'{session}-{sequence}', 'status': shown.status,
                                   'command': command, 'reason': shown.reason, 'demo_only': True,
-                                  'detected_count': len(items), 'foreground_count': len(regions),
+                                  'detected_count': len(items), 'foreground_count': region_count,
                                   'complete': bool(complete), 'empty': bool(empty),
                                   'scene_revision': scene_revision,
                                   'observed_at': time.monotonic()}), flush=True)
             view = frame.copy()
             cv2.rectangle(view,(x0,y0),(x1,y1),(255,200,0),2)
+            # Reference lines over the white level-check tapes (frame fractions); tape off the line = camera moved.
+            for mx0,my0,mx1,my1 in cfg.get('level_marks', []):
+                cv2.line(view,(int(w*mx0),int(h*my0)),(int(w*mx1),int(h*my1)),(255,0,255),1)
             for index,(item,(a,b,c,d)) in enumerate(zip(items,boxes),1):
                 unsure = item.destination is None or item.confidence < cfg['classification_threshold']
                 color = (0,190,255) if unsure else (0,210,0)
@@ -174,6 +216,10 @@ def main():
             cv2.rectangle(view,(0,0),(w,59),(20,20,20),-1)
             cv2.putText(view,('LOCKED' if locked else 'VOTING')+f' | {shown.status} | sorting category: {shown.category or "-"}',
                         (12,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),1,cv2.LINE_AA)
+            if level_cfg and level_ref is not None:
+                text = ('Flap1 level: measuring needs an empty, still tray' if level_taper is None else
+                        f'Flap1 level: taper {level_taper - level_ref:+.1f}px (0 = level; L: save as level)')
+                cv2.putText(view, text, (12, 85), cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 0, 255), 1, cv2.LINE_AA)
             hint = shown.reason if background is not None else 'Recognition live. Clear tray and press B to enable sorting decisions.'
             cv2.putText(view,hint[:125],(12,47),cv2.FONT_HERSHEY_SIMPLEX,.45,(0,190,255),1,cv2.LINE_AA)
             panel = np.zeros((165,w,3),np.uint8)
@@ -182,15 +228,27 @@ def main():
                      'Uncertain classification defaults to GENERAL.' if shown.status=='UNSURE' else
                      'Optional Arduino UI bridge; foreground count is heuristic.' if args.status_json else
                      'No hardware connected. Foreground completeness is heuristic.',
-                     'B: EMPTY tray calibration | S: save | Q: quit | '+('YOLO loaded' if model else 'CAMERA ONLY - no recognition model')]
+                     f'Auto empty-tray calibrations: {auto_calibrations} | B: EMPTY tray calibration | S: save | Q: quit | '+('YOLO loaded' if model else 'CAMERA ONLY - no recognition model')]
             if background is None:
                 lines[1] = 'Clear the marked tray, remove hands, then press B.'
             for n,line in enumerate(lines):
                 cv2.putText(panel,line,(10,28+n*35),cv2.FONT_HERSHEY_SIMPLEX,.55,(240,240,240),1)
             cv2.imshow('Waste sorter - supervised prototype',np.vstack([view,panel]))
+            if not raised:
+                # Open in front of other windows once (it otherwise hides behind the editor).
+                cv2.setWindowProperty('Waste sorter - supervised prototype', cv2.WND_PROP_TOPMOST, 1)
+                cv2.waitKey(1)
+                cv2.setWindowProperty('Waste sorter - supervised prototype', cv2.WND_PROP_TOPMOST, 0)
+                raised = True
             key = cv2.waitKey(1) & 255
             if key == ord('q'):
                 break
+            if key == ord('l') and level_cfg:
+                # Save the current tray taper as 'flap 1 is level'. Only with an empty, still tray.
+                edge = tray_taper(frame, level_cfg)
+                if edge is not None and seen == 0 and not motion:
+                    level_ref = edge
+                    level_ref_file.write_text(json.dumps({'taper_px': level_ref, 'saved': time.strftime('%Y-%m-%d %H:%M:%S')}))
             if key == ord('b'):
                 # Recalibration disarms until empty is observed, never directly re-arms.
                 background = gray.copy()
