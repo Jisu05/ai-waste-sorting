@@ -19,8 +19,16 @@ has the exact run command and isolation sequence.
 
 Validation: Uno R3 detected at `/dev/cu.usbmodem1301`; Python bytecode
 compilation, CLI `--help`, a mocked READY/POS/+/- serial exchange, and
-`git diff --check` passed. **No live motor command was sent in this change**;
-the hardware cause is unresolved. Next: with power off, uncouple the two
+`git diff --check` passed. On 7 December, the operator confirmed physical
+0° and a clear movement area before the script opened the port. The Uno
+reported `READY` and `POS 0 0`. Eleven supervised `+` nudges advanced the
+reported Flap-1 count to `+110` steps (estimated `+19.3°`); the operator
+observed that **both motors ran freely in this direction**. No `-` movement
+was commanded in this run because the operator had already observed
+strong binding in reverse. The script was exited with `q`; this does not
+de-energize Flap 1 while external motor 5 V remains on. The actual angle,
+torque, supply voltage under load and cause of reverse binding were not
+measured. Next: with power off, uncouple the two
 Flap-1 shafts, test each motor/driver alone in both directions, then both
 uncoupled, then coupled; check driver-board 5 V during movement and look
 for mechanical misalignment, end stops or fighting shafts. Record which
