@@ -71,7 +71,7 @@ def _edges(red, row, left, right):
     return left[1] - 1 - xl, right[0] + xr
 
 
-def tray_taper(frame_bgr, cfg):
+def tray_taper(frame_bgr, cfg, outline=None):
     """Top width minus bottom width of the foam tray (pixels at 720p), or None if unreliable.
 
     Flap 1 tilts about a left-right axis. The half tilted toward the camera looks wider, the
@@ -91,6 +91,8 @@ def tray_taper(frame_bgr, cfg):
             if e is not None:
                 ys.append(y)
                 ws.append(e[1] - e[0])
+                if outline is not None:
+                    outline.append((int(y), e[0], e[1]))
         if len(ws) < 8:
             return None
         # A strongly tilted tray is a trapezoid: the width changes linearly down the band.

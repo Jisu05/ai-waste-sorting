@@ -65,6 +65,22 @@ the ±80° routes, and also on small moves; a camera correction built on
 re-zeroing only needs to be approximate (owner), but the drive must first
 be reliable (torque/mechanics or the planned NEMA 17).
 
+### Integrated window and working auto level (same evening, live-tested)
+
+`arduino/control_ui.py --autostart`: one window, live camera picture left
+(`waste_sorter --preview-file`, keys B/L/S as buttons), controls right;
+camera events logged to `runs/camera_events.log`. Live: a bottle detected
+READY → recycling sent `R`, Flap 1 went to −80° and back (13:09).
+Auto level is on by default, needs a saved reference (`L`; here an
+approximate +11.5 px from the session start, file not tracked). The taper
+now fits a line per band, so a strongly tilted (trapezoid) flap is still
+measured; level is measured whenever the tray is still (items in the middle
+do not matter). After every sort the next route waits until the camera has
+seen Flap 1 level (no reading within 8 s does not block). Tolerance is
+capped at 6 px because a slipping stepper made one nudge look like 42 px
+and widened "level" to 25 px. Live: +29 px → +0.1 px in 6 nudges, then `Z`.
+A green line shows the measured flap side edges next to the pink tape lines.
+
 ## Team handoff after merging the c920e-round2 work — 7 December
 
 `main` (491e9fc) now merges the owner's Arduino work with a teammate's

@@ -73,7 +73,8 @@ class LevelController:
 
     def tolerance(self):
         # A nudge bigger than twice the tolerance could step over the target forever.
-        return max(self.tolerance_px, 0.6 * self.step_px) if self.step_px else self.tolerance_px
+        # Capped: a slipping stepper can make one nudge look huge, which must not widen "level".
+        return max(self.tolerance_px, min(0.6 * self.step_px, 6.0)) if self.step_px else self.tolerance_px
 
     def decide(self, dy, flap1_steps, observed_at):
         """Return '+', '-', 'Z' or None for one fresh level measurement."""

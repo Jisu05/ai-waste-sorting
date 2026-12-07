@@ -151,8 +151,10 @@ def main():
                 regions = []
                 auto_calibrations += 1
             level_taper = None
-            if level_cfg and seen == 0 and still >= level_cfg.get('settle_frames', 10):
-                level_taper = tray_taper(frame, level_cfg)
+            outline = []
+            # Edges only: an item in the middle does not matter, one over an edge is rejected by the fit.
+            if level_cfg and still >= level_cfg.get('settle_frames', 10):
+                level_taper = tray_taper(frame, level_cfg, outline)
             if (args.status_json and level_taper is not None and level_ref is not None
                     and time.monotonic() - last_level_print >= 0.5):
                 last_level_print = time.monotonic()
@@ -244,6 +246,11 @@ def main():
             cv2.rectangle(view,(0,0),(w,59),(20,20,20),-1)
             cv2.putText(view,('LOCKED' if locked else 'VOTING')+f' | {shown.status} | sorting category: {shown.category or "-"}',
                         (12,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),1,cv2.LINE_AA)
+            # Flap 1 outline found by the level check (green): compare with the pink tape lines.
+            for side in (1, 2):
+                pts = np.array([(p[side], p[0]) for p in outline], np.int32)
+                if len(pts) >= 2:
+                    cv2.line(view, tuple(map(int, pts[0])), tuple(map(int, pts[-1])), (0, 255, 0), 2)
             if level_cfg and level_ref is None:
                 cv2.putText(view, 'Flap1 level: no reference - set flap 1 level by hand, empty tray, press L',
                             (12, 85), cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 0, 255), 1, cv2.LINE_AA)

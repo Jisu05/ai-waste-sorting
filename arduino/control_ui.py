@@ -54,6 +54,8 @@ class ControlWindow:
         # Flap 1 auto level from the camera's tray-edge measurement (nudge +/-, then Z).
         self.auto_level = tk.BooleanVar(value=True)  # checks at start and after every sort; needs a saved level (L)
         self.level = LevelController()
+        self.level_state = "unknown"  # ok / tilted / unknown (after every sort until measured)
+        self.sort_done_at = float("-inf")
         self.level_status = tk.StringVar(value="Flap 1 level: waiting for camera (카메라 대기)")
         self.camera_status = tk.StringVar(value="Camera off (카메라 꺼짐)")
         self.zero_confirmed = tk.BooleanVar(value=False)
@@ -400,15 +402,15 @@ class ControlWindow:
         observed_at = event.get("observed_at")
         if not isinstance(dy, (int, float)) or not isinstance(observed_at, (int, float)):
             return
-        state = "LEVEL OK (수평)" if abs(dy) <= self.level.tolerance() else "TILTED (기울어짐)"
+        self.level_state = "ok" if abs(dy) <= self.level.tolerance() else "tilted"
+        state = "LEVEL OK (수평)" if self.level_state == "ok" else "TILTED (기울어짐)"
         self.level_status.set(f"Flap 1 level: {state}, tray edge {dy:+.1f}px")
         if self.level.gave_up:
             self.level_status.set(f"Flap 1 level: auto level gave up, edge {dy:+.1f}px - set it by hand "
                                   "(자동 수평 실패: 손으로 맞추고 Flap 1 = 0°)")
             return
         if (not self.auto_level.get() or self.port is None or not self.ready or self.busy
-                or self.steps is None or self.steps[1] != 0 or not self.zero_confirmed.get()
-                or self.camera_pending_route is not None):
+                or self.steps is None or self.steps[1] != 0 or not self.zero_confirmed.get()):
             return
         command = self.level.decide(dy, self.steps[0], observed_at)
         sent = command is not None and self.send(command, from_camera=True)
@@ -427,6 +429,13 @@ class ControlWindow:
 
     def pump_camera_commands(self):
         if self.port is None or not self.ready or self.busy or not self.zero_confirmed.get():
+            return
+        if (self.camera_pending_route is not None and self.auto_level.get() and not self.level.gave_up
+                and self.level_state != "ok"
+                and (self.level_state == "tilted" or time.monotonic() - self.sort_done_at < 8)):
+            # After every sort: hold the next route until the camera has seen flap 1 roughly level
+            # (no reading within 8 s, e.g. no saved reference, does not block).
+            self.camera_status.set("Waiting for flap 1 to be level before sorting (수평 맞춘 후 분류)")
             return
         if (self.camera_pending_route is not None and self.auto_level.get() and self.steps is not None
                 and self.steps[1] == 0 and self.steps[0] != 0):
@@ -570,6 +579,8 @@ class ControlWindow:
             if self.last_command in ("+", "-", "Z", "P", "R", "G"):
                 self.level.motion_done(time.monotonic())
             if self.last_command in ("P", "R", "G"):
+                self.level_state = "unknown"
+                self.sort_done_at = time.monotonic()
                 self.level.reset()
                 self.level.motion_done(time.monotonic())
             if not self.error_pending:
