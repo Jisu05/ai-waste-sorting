@@ -9,6 +9,7 @@ resets the Uno; flap 1 is powered again right after the 10 s start.
 
 from __future__ import annotations
 
+import argparse
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -18,6 +19,7 @@ from serial.tools import list_ports
 
 BAUD = 9600
 FLAPS = ((1, "W", (8, 9, 10, 11)), (2, "U", (4, 5, 6, 7)))
+FLAP_CHOICES = {"Flap 1": (1,), "Flap 2": (2,), "beide": (1, 2)}
 PAIR_MASKS = (0b0011, 0b0110, 0b1100, 0b1001, 0b0011)
 LED_NAMES = "ABCD"
 LIT, DARK = "#e8352e", "#d0d0d0"
@@ -33,9 +35,11 @@ def led_text(states: list[bool]) -> str:
     return "+".join(lit) if lit else "keine"
 
 
-def build_steps() -> list[dict]:
+def build_steps(selected: tuple[int, ...] = (1, 2)) -> list[dict]:
     steps = []
     for flap, prefix, pins in FLAPS:
+        if flap not in selected:
+            continue
         for i, pin in enumerate(pins):
             steps.append({
                 "flap": flap, "prefix": prefix, "mask": 1 << i,
@@ -54,14 +58,15 @@ def build_steps() -> list[dict]:
 
 
 class CoilCheck:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, choice: str = "beide"):
         self.root = root
         self.port: serial.Serial | None = None
         self.buffer = b""
         self.ready = False
         self.pending = 0  # commands still waiting for their DONE
         self.index = -1
-        self.steps = build_steps()
+        self.flap_var = tk.StringVar(value=choice)
+        self.steps = build_steps(FLAP_CHOICES[choice])
         self.results: dict[int, str] = {}
         root.title("Spulen-Check ULN2003")
         frame = ttk.Frame(root, padding=14)
@@ -74,6 +79,11 @@ class CoilCheck:
         ttk.Combobox(top, textvariable=self.port_var, values=ports, width=26).grid(row=0, column=0)
         self.connect_button = ttk.Button(top, text="Verbinden", command=self.connect)
         self.connect_button.grid(row=0, column=1, padx=6)
+        ttk.Label(top, text="Prüfen:").grid(row=0, column=2, padx=(12, 4))
+        self.flap_box = ttk.Combobox(top, textvariable=self.flap_var, values=list(FLAP_CHOICES),
+                                     state="readonly", width=8)
+        self.flap_box.grid(row=0, column=3)
+        self.flap_box.bind("<<ComboboxSelected>>", self.choose_flaps)
         self.status = tk.StringVar(value="Port wählen und verbinden. Motor-5V an, Klappen frei.")
         ttk.Label(frame, textvariable=self.status, wraplength=620).grid(row=1, column=0, sticky="w", pady=6)
 
@@ -114,6 +124,11 @@ class CoilCheck:
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.update_buttons()
         self.root.after(40, self.poll)
+
+    def choose_flaps(self, _event=None):
+        if self.index < 0:  # only before the first step
+            self.steps = build_steps(FLAP_CHOICES[self.flap_var.get()])
+            self.status.set(f"{len(self.steps)} Schritte gewählt.")
 
     def draw(self, canvas: tk.Canvas, states: list[bool]):
         canvas.delete("all")
@@ -235,8 +250,11 @@ class CoilCheck:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="ULN2003-Spulen-Check per Klick")
+    parser.add_argument("--flap", choices=("1", "2", "beide"), default="beide")
+    args = parser.parse_args()
     root = tk.Tk()
-    CoilCheck(root)
+    CoilCheck(root, "beide" if args.flap == "beide" else f"Flap {args.flap}")
     root.mainloop()
 
 

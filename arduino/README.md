@@ -296,7 +296,8 @@ Motorgehäuse fühlen, ob er jeden Schritt sauber mitmacht. Im
 ### Spulen-Check per Klick (alle vier Treiber)
 
 ```bash
-.venv/bin/python arduino/coil_check_ui.py
+.venv/bin/python arduino/coil_check_ui.py            # beide Flaps
+.venv/bin/python arduino/coil_check_ui.py --flap 1   # nur Flap 1
 ```
 
 Das Fenster setzt pro Klick auf **Next** genau ein Pin-Muster und zeigt groß,
