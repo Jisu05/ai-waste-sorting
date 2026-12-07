@@ -1,5 +1,5 @@
 import unittest
-from waste_sorter.decision import Item, Decision, Gate, Voter, assess
+from waste_sorter.decision import Item, Decision, Gate, Voter, assess, merge_same_bin
 
 class PolicyTests(unittest.TestCase):
     def test_examples(self):
@@ -79,6 +79,21 @@ class VoterTest(unittest.TestCase):
             v.update(f, False)
         out, _ = v.update([(a, 'paper', .9)], False)
         self.assertEqual([o[1] for o in out], ['paper'])
+
+class MergeTest(unittest.TestCase):
+    RULES = {'metal_can': 'recycling', 'glass_bottle': 'recycling', 'paper': 'paper'}
+
+    def test_same_bin_scores_combine_other_bin_is_dropped(self):
+        box = (10, 10, 50, 50)
+        out = merge_same_bin([(box, 'glass_bottle', .2), (box, 'metal_can', .7), (box, 'paper', .3)],
+                             self.RULES.get)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0][1], 'metal_can')
+        self.assertAlmostEqual(out[0][2], 1 - .3 * .8)
+
+    def test_separate_objects_stay_separate(self):
+        out = merge_same_bin([((0, 0, 10, 10), 'paper', .9), ((50, 50, 60, 60), 'paper', .8)], self.RULES.get)
+        self.assertEqual(len(out), 2)
 
 if __name__ == '__main__':
     unittest.main()

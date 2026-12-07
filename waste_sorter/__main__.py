@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from .decision import Item, Decision, Gate, Voter, assess, VALID
+from .decision import Item, Decision, Gate, Voter, assess, merge_same_bin, VALID
 
 
 def main():
@@ -82,10 +82,16 @@ def main():
                            if cv2.contourArea(c) > gray.size*cfg['min_region_fraction']]
             items, boxes = [], []
             if model is not None:
-                result = model.predict(crop, conf=cfg['candidate_threshold'], device=args.device,
-                                       imgsz=640, max_det=cfg['max_objects']+1, verbose=False)[0]
+                merge = cfg.get('bin_merge', False)
+                result = model.predict(crop, conf=0.1 if merge else cfg['candidate_threshold'],
+                                       device=args.device, imgsz=640,
+                                       max_det=4*(cfg['max_objects']+1), verbose=False)[0]
                 raw = [(tuple(map(int, box.xyxy[0].tolist())), result.names[int(box.cls.item())],
                         float(box.conf.item())) for box in result.boxes]
+                if merge:
+                    # One object, several class boxes: same-bin scores combine (noisy-OR).
+                    raw = merge_same_bin(raw, lambda l: cfg['rules'].get(l) if cfg['site_verified'] else None)
+                raw = [d for d in raw if d[2] >= cfg['candidate_threshold']][:cfg['max_objects']+1]
                 # Labels flicker between frames; vote over still frames and hold until motion.
                 voted, locked = voter.update(raw, motion)
                 for coords, label, score in voted:
@@ -153,7 +159,12 @@ def main():
                 cv2.rectangle(view,(a+x0,b+y0),(c+x0,d+y0),color,2)
                 disposition = ('UNSUPPORTED' if item.unsupported else
                                'UNSURE -> general (fallback)' if unsure else item.destination)
-                labels = [f'{index}: {item.label} | confidence {item.confidence:.0%}', disposition]
+                if cfg.get('display_bins_only', False):
+                    # Team view: only the bin matters; the 10-class label stays in logs/captures.
+                    labels = [f'{index}: {(item.destination or "general").upper()} {item.confidence:.0%}',
+                              'UNSURE -> GENERAL' if unsure else 'OK']
+                else:
+                    labels = [f'{index}: {item.label} | confidence {item.confidence:.0%}', disposition]
                 label_width = max(cv2.getTextSize(t,cv2.FONT_HERSHEY_SIMPLEX,.55,1)[0][0] for t in labels)+16
                 left = max(0,min(a+x0,w-label_width))
                 top = max(65,b+y0-54)

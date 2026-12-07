@@ -138,3 +138,24 @@ class Voter:
             label = max(scores, key=lambda k: sum(scores[k]))
             self.locked.append((box, label, sum(scores[label]) / len(scores[label])))
         return self.locked, True
+
+
+def merge_same_bin(detections, destination_of, iou=0.5):
+    """Collapse overlapping detections of one object (YOLO NMS is per class).
+
+    detections: list of (box, label, score), any order. The highest-scoring box of each
+    object is kept. Overlapping boxes whose label goes to the same bin raise its score by
+    noisy-OR (1 - prod(1 - s)), e.g. metal_can .70 + glass_bottle .20 -> .76; boxes that
+    point to another bin are dropped but never add confidence.
+    """
+    kept = []
+    for box, label, score in sorted(detections, key=lambda d: -d[2]):
+        for k, (kbox, klabel, kscore, miss) in enumerate(kept):
+            if _iou(kbox, box) >= iou:
+                if destination_of(label) is not None and destination_of(label) == destination_of(klabel):
+                    miss *= 1 - score
+                    kept[k] = (kbox, klabel, 1 - miss, miss)
+                break
+        else:
+            kept.append((box, label, score, 1 - score))
+    return [(b, l, s) for b, l, s, _ in kept]

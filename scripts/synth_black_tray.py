@@ -1,4 +1,4 @@
-﻿"""Paste TACO object cut-outs onto dark backgrounds that imitate the sorter's black tray.
+"""Paste TACO object cut-outs onto dark backgrounds that imitate the sorter's black tray.
 
 TACO provides polygon masks, so each annotated object can be cut out and placed
 (1-3 per image, little overlap) on a near-black, unevenly lit, noisy background.
@@ -91,6 +91,21 @@ def dark_background(h, w, rng):
     return bg
 
 
+def photo_background(h, w, rng, backgrounds):
+    """Random crop of a real empty-tray photo (camera ROI), flipped and re-lit."""
+    bg = backgrounds[rng.integers(len(backgrounds))]
+    bh, bw = bg.shape[:2]
+    scale = rng.uniform(0.8, 1.0)
+    ch, cw = int(bh * scale), int(bw * scale)
+    y, x = int(rng.integers(0, bh - ch + 1)), int(rng.integers(0, bw - cw + 1))
+    crop = cv2.resize(bg[y:y + ch, x:x + cw], (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    if rng.random() < 0.5:
+        crop = crop[:, ::-1]
+    if rng.random() < 0.5:
+        crop = crop[::-1]
+    return crop * rng.uniform(0.8, 1.2) + rng.normal(0, 2, (h, w, 1))
+
+
 def transform_crop(crop, scale, rng):
     crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
     if rng.random() < 0.5:
@@ -109,9 +124,9 @@ def transform_crop(crop, scale, rng):
     return crop[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
-def compose(pool, size, rng, max_items, max_overlap):
+def compose(pool, size, rng, max_items, max_overlap, backgrounds=None):
     w, h = size
-    canvas = dark_background(h, w, rng)
+    canvas = photo_background(h, w, rng, backgrounds) if backgrounds else dark_background(h, w, rng)
     gain = rng.uniform(0.75, 1.25)  # overall lamp brightness
     labels, placed = [], []
     for _ in range(rng.integers(1, max_items + 1)):
@@ -179,6 +194,8 @@ def main():
     parser.add_argument('--extra-cutouts', type=Path, action='append', default=[],
                         help='Folder of RGBA PNG cut-outs as <split>/<class>/*.png (repeatable), '
                              'e.g. datasets/aihub_cutouts or datasets/trashnet_cutouts')
+    parser.add_argument('--backgrounds', type=Path,
+                        help='Folder of real empty-tray photos cropped to the camera ROI; replaces the synthetic dark tray')
     parser.add_argument('--no-taco', action='store_true', help='Use only --extra-cutouts')
     args = parser.parse_args()
     if args.output.exists():
@@ -194,6 +211,11 @@ def main():
             split, cls = png.parent.parent.name, png.parent.name
             if cls in NAMES and split in ('train', 'val', 'test'):
                 cutouts[split].append((NAMES.index(cls), png))  # loaded lazily to save RAM
+    backgrounds = []
+    if args.backgrounds:
+        backgrounds = [imread(p) for p in sorted(args.backgrounds.glob('*.jpg'))]
+        if not backgrounds:
+            parser.error('No .jpg backgrounds found')
     print('Cut-outs per split:', {s: len(v) for s, v in cutouts.items()}, 'skipped:', dict(skipped))
     root = args.output.resolve()
     stats = {}
@@ -208,11 +230,14 @@ def main():
         boxes = Counter()
         for n in range(count):
             if rng.random() < args.empty_fraction:
-                image = np.clip(dark_background(args.height, args.width, rng), 0, 255).astype(np.uint8)
+                bg = (photo_background(args.height, args.width, rng, backgrounds) if backgrounds
+                      else dark_background(args.height, args.width, rng))
+                image = np.clip(bg, 0, 255).astype(np.uint8)
                 labels = []
             else:
                 picks = [pool[i] for i in rng.choice(len(pool), size=args.max_items, p=weights)]
-                image, labels = compose(picks, (args.width, args.height), rng, args.max_items, args.max_overlap)
+                image, labels = compose(picks, (args.width, args.height), rng, args.max_items, args.max_overlap,
+                                        backgrounds)
             name = f'synth_{split}_{n:06d}'
             imwrite(root / 'images' / split / f'{name}.jpg', image)
             (root / 'labels' / split / f'{name}.txt').write_text('\n'.join(labels) + ('\n' if labels else ''))

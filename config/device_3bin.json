@@ -1,5 +1,5 @@
 {
-  "candidate_threshold": 0.15,
+  "candidate_threshold": 0.35,
   "classification_threshold": 0.8,
   "stable_frames": 6,
   "stable_seconds": 1.0,
@@ -9,8 +9,10 @@
   "foreground_pixel_threshold": 35,
   "min_region_fraction": 0.003,
   "max_objects": 3,
-  "roi": [0.12, 0.05, 0.93, 0.98],
+  "roi": [0.232, 0.118, 0.838, 0.999],
   "vote_frames": 10,
+  "bin_merge": true,
+  "display_bins_only": true,
   "site_verified": true,
   "rules": {
     "paper": "paper",
