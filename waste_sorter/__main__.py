@@ -1,5 +1,8 @@
 import argparse
 import json
+import os
+import queue
+import threading
 import sys
 import time
 from pathlib import Path
@@ -29,6 +32,9 @@ def main():
                         help='cpu, mps, 0 for the first CUDA GPU, or auto (CUDA, then MPS, then CPU)')
     parser.add_argument('--status-json', action='store_true',
                         help='Emit scene state changes as JSON for the optional Arduino UI')
+    parser.add_argument('--preview-file', type=Path,
+                        help='Embedded mode: write the annotated view to this JPEG instead of opening a window; '
+                             'keys (b, l, s, q) arrive as lines on stdin')
     args = parser.parse_args()
     args.device = resolve_device(args.device)
     cfg = json.loads(args.config.read_text())
@@ -78,7 +84,15 @@ def main():
     level_cfg = cfg.get('level_check')
     level_ref_file = Path('config/flap_level_ref.json')
     saved_ref = json.loads(level_ref_file.read_text()) if level_ref_file.is_file() else {}
-    level_ref = saved_ref.get('taper_px', level_cfg.get('ref_taper_px', 0.0) if level_cfg else None)
+    # Without a saved level (key L) there is no reference: a level guess would steer flap 1 wrongly.
+    level_ref = saved_ref.get('taper_px')
+    keys = queue.Queue()
+    if args.preview_file:
+        def read_keys():
+            for line in sys.stdin:
+                keys.put(line.strip()[:1].lower())
+        threading.Thread(target=read_keys, daemon=True).start()
+    last_preview = 0.0
     level_taper = None
     last_level_print = 0.0
     session = time.strftime('%Y%m%d-%H%M%S')
@@ -230,6 +244,9 @@ def main():
             cv2.rectangle(view,(0,0),(w,59),(20,20,20),-1)
             cv2.putText(view,('LOCKED' if locked else 'VOTING')+f' | {shown.status} | sorting category: {shown.category or "-"}',
                         (12,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),1,cv2.LINE_AA)
+            if level_cfg and level_ref is None:
+                cv2.putText(view, 'Flap1 level: no reference - set flap 1 level by hand, empty tray, press L',
+                            (12, 85), cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 0, 255), 1, cv2.LINE_AA)
             if level_cfg and level_ref is not None:
                 text = ('Flap1 level: measuring needs an empty, still tray' if level_taper is None else
                         f'Flap1 level: taper {level_taper - level_ref:+.1f}px (0 = level; L: save as level)')
@@ -247,14 +264,27 @@ def main():
                 lines[1] = 'Clear the marked tray, remove hands, then press B.'
             for n,line in enumerate(lines):
                 cv2.putText(panel,line,(10,28+n*35),cv2.FONT_HERSHEY_SIMPLEX,.55,(240,240,240),1)
-            cv2.imshow('Waste sorter - supervised prototype',np.vstack([view,panel]))
-            if not raised:
+            if args.preview_file:
+                key = 255
+                try:
+                    key = ord(keys.get_nowait() or ' ')
+                except queue.Empty:
+                    pass
+                if time.monotonic() - last_preview >= 0.08:
+                    last_preview = time.monotonic()
+                    tmp = args.preview_file.with_suffix('.tmp.jpg')
+                    cv2.imwrite(str(tmp), np.vstack([view, panel]), [cv2.IMWRITE_JPEG_QUALITY, 80])
+                    os.replace(tmp, args.preview_file)
+            else:
+                cv2.imshow('Waste sorter - supervised prototype',np.vstack([view,panel]))
+            if not args.preview_file and not raised:
                 # Open in front of other windows once (it otherwise hides behind the editor).
                 cv2.setWindowProperty('Waste sorter - supervised prototype', cv2.WND_PROP_TOPMOST, 1)
                 cv2.waitKey(1)
                 cv2.setWindowProperty('Waste sorter - supervised prototype', cv2.WND_PROP_TOPMOST, 0)
                 raised = True
-            key = cv2.waitKey(1) & 255
+            if not args.preview_file:
+                key = cv2.waitKey(1) & 255
             if key == ord('q'):
                 break
             if key == ord('l') and level_cfg:

@@ -11,6 +11,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 import serial
+from PIL import Image, ImageTk
 from serial.tools import list_ports
 
 try:
@@ -62,8 +63,14 @@ class ControlWindow:
         self.motion_buttons = []
         self.sort_buttons = []
 
+        # Live camera picture (written by waste_sorter --preview-file) left, controls right.
+        self.preview_file = PROJECT_ROOT / "runs/camera_preview.jpg"
+        self.preview_mtime = None
+        self.preview_image = None
+        self.video = ttk.Label(root, text="Camera off (카메라 꺼짐)", anchor="center", width=60)
+        self.video.grid(row=0, column=0, sticky="nsew", padx=(16, 0), pady=16)
         frame = ttk.Frame(root, padding=16)
-        frame.grid(sticky="nsew")
+        frame.grid(row=0, column=1, sticky="nsew")
         root.columnconfigure(0, weight=1)
 
         connection = ttk.LabelFrame(frame, text="Connection (연결)", padding=10)
@@ -150,6 +157,12 @@ class ControlWindow:
             camera, text="Auto sort (자동 분류: 인식하면 플랩 작동)", variable=self.auto_sort
         )
         self.auto_check.grid(row=0, column=3, padx=5)
+        keys = ttk.Frame(camera)
+        keys.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        for col, (label, key) in enumerate((("Tray empty (B, 빈 트레이)", "b"),
+                                            ("Flap 1 is level (L, 수평 저장)", "l"),
+                                            ("Save image (S, 저장)", "s"))):
+            ttk.Button(keys, text=label, command=lambda k=key: self.camera_key(k)).grid(row=0, column=col, padx=3)
         ttk.Label(camera, textvariable=self.camera_status, wraplength=550).grid(
             row=1, column=0, columnspan=4, sticky="w", pady=(8, 0)
         )
@@ -178,6 +191,7 @@ class ControlWindow:
         self.update_controls()
         root.after(40, self.poll_serial)
         root.after(100, self.poll_camera)
+        root.after(80, self.show_preview)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
     def refresh_ports(self):
@@ -206,10 +220,12 @@ class ControlWindow:
             return
         args = [sys.executable, "-m", "waste_sorter", "--camera", str(index),
                 "--weights", str(weights), "--config", "config/device_3bin.json",
-                "--device", "auto", "--status-json"]  # CUDA GPU if present, else Apple MPS, else CPU
+                "--device", "auto", "--status-json",  # CUDA GPU if present, else Apple MPS, else CPU
+                "--preview-file", str(self.preview_file)]
+        self.preview_file.parent.mkdir(exist_ok=True)
         try:
             process = subprocess.Popen(
-                args, cwd=PROJECT_ROOT, stdout=subprocess.PIPE,
+                args, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stdin=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, bufsize=1,
             )
         except OSError as exc:
@@ -224,9 +240,45 @@ class ControlWindow:
         self.camera_last_indicator = None
         self.camera_wait_for_empty = False
         self.camera_last_decision = ""
-        self.camera_status.set("Camera starting; with the tray EMPTY press B in the camera window (트레이 비우고 카메라 창에서 B)")
+        self.camera_status.set("Camera starting (~20 s); then with the tray EMPTY press 'Tray empty (B)' (트레이 비우고 B)")
         threading.Thread(target=self.read_camera_output, args=(process, generation), daemon=True).start()
         self.update_controls()
+
+    def camera_key(self, key):
+        process = self.camera_process
+        if process is None or process.poll() is not None:
+            self.camera_status.set("Camera is not running (카메라 꺼짐)")
+            return
+        try:
+            process.stdin.write(key + "\n")
+            process.stdin.flush()
+        except OSError:
+            return
+        if key == "l":
+            self.level.reset()
+            self.level_status.set("Flap 1 level: saved as reference if the tray was empty and still")
+
+    def show_preview(self):
+        try:
+            mtime = self.preview_file.stat().st_mtime_ns
+        except OSError:
+            mtime = None
+        if self.camera_process is not None and mtime is not None and mtime != self.preview_mtime:
+            self.preview_mtime = mtime
+            try:
+                image = Image.open(self.preview_file)
+                image.load()
+            except OSError:
+                image = None  # caught mid-write; next frame
+            if image is not None:
+                width = max(480, self.video.winfo_width() - 4)
+                image = image.resize((width, int(image.height * width / image.width)))
+                self.preview_image = ImageTk.PhotoImage(image)
+                self.video.configure(image=self.preview_image, text="")
+        elif self.camera_process is None and self.preview_image is not None:
+            self.preview_image = None
+            self.video.configure(image="", text="Camera off (카메라 꺼짐)")
+        self.root.after(80, self.show_preview)
 
     def read_camera_output(self, process, generation):
         for line in process.stdout:
@@ -327,7 +379,8 @@ class ControlWindow:
             self.camera_last_decision = f"Suggestion: {event['command'].upper()} (auto sort off / 자동 분류 꺼짐). "
             self.camera_status.set(self.camera_last_decision)
             return
-        if self.steps != (0, 0) or not self.zero_confirmed.get():
+        if not self.zero_confirmed.get() or self.steps is None or self.steps[1] != 0 or (
+                self.steps[0] != 0 and not self.auto_level.get()):
             self.camera_status.set("Sorting blocked: check flap zero point (플랩 0° 확인 필요)")
             return
         self.camera_pending_route = route
@@ -370,8 +423,16 @@ class ControlWindow:
             )
 
     def pump_camera_commands(self):
-        if (self.port is None or not self.ready
-                or self.busy or self.steps != (0, 0) or not self.zero_confirmed.get()):
+        if self.port is None or not self.ready or self.busy or not self.zero_confirmed.get():
+            return
+        if (self.camera_pending_route is not None and self.auto_level.get() and self.steps is not None
+                and self.steps[1] == 0 and self.steps[0] != 0):
+            # Flap 1 was moved by auto-level nudges and not finished: take where it stands (the camera's
+            # best level so far) as 0, so the route can run. Routes are relative moves anyway.
+            if self.send("Z", from_camera=True):
+                self.level.reset()
+            return
+        if self.steps != (0, 0):
             return
         if self.camera_pending_route is not None:
             route = self.camera_pending_route
