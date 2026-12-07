@@ -18,6 +18,22 @@ pin-mask commands, `W-`/`U-` restore; host-tested). The LCD reported
 first upload), so a loose I²C/LCD wire is likely. Results of the coil check
 are pending.
 
+**Flap 1 coil check result (owner, click-through UI):** all 9 states
+confirmed as expected — every pin D8–D11 alone lights exactly the planned
+LED on driver A (A/B/C/D) and driver B (D/C/B/A), and the two-coil sequence
+is mirrored correctly. Wiring order is therefore **not** the fault. The
+owner observed that **LED A on one Flap-1 driver lights only very dimly**
+(which board, and whether dim-when-on or glowing-when-off, not yet
+recorded). A channel that does not switch fully gives that coil too little
+current and is a plausible cause of the `−` stutter. Next: reseat/replace
+the IN1 jumper of that board; if unchanged, swap IN1/IN2 wires (power off)
+to see whether the weakness follows the wire or stays with the board
+channel; measure IN1 ≈ 5 V when on. The owner is now testing with the
+motor supply raised; advised limit ≈ 6 V at the boards (ULN2003 drops
+≈ 1 V) with motor temperature checks, never 9/12 V for 5-V motors. Flap 2
+coil check not yet run. The newer UI version also logs observed LEDs per
+step to `arduino/coil_check_logs/` (local).
+
 **Likely cause found by the owner:** the ULN2003 motor-driver/supply GND was
 **not connected to Arduino GND**. Without a common reference the IN signals
 switch unreliably; a 28BYJ-48 that loses a phase gets ambiguous 180°
