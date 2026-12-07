@@ -13,6 +13,7 @@
 // Motor diagnosis: L / K = slow LED phase check of flap 1 / flap 2 (4 steps out and back),
 // V = cycle the speed preset (V1 slow, V2 default, V3 previous firmware speed).
 // W<hex> / U<hex> = set flap 1 / flap 2 pins directly for the coil check UI; W- / U- restore.
+// H = search the flap 1 zero with the HW-870 sensor on A0 (prints HOME <drift steps>).
 
 #include <Wire.h>
 #include <hd44780.h>
@@ -22,6 +23,15 @@ const long STEPS_PER_REV = 2048;  // nominal 28BYJ-48 full-step output revolutio
 const int HOLD_MS = 1000;
 const int FLAP2_ANGLE = 50;        // opening target; rotation sense is set per motor below
 const long FLAP2_LEAD_PERCENT = 80;  // Paper: flap 1 starts once flap 2 has done this share
+// Flap 1 reference: HW-870 (TCRT5000) looking at the flap's end face at 0 degrees.
+const byte HOME1_PIN = A0;             // module DO; VCC 5V, GND GND
+const byte HOME_ACTIVE = LOW;          // module output while the end face is in front
+const int HOME_SEARCH_DEG = 15;        // search window around the assumed zero
+const int HOME_MAX_BAND_DEG = 12;      // a wider "seen" band means the sensor is misadjusted
+const long HOME_APPROACH_STEPS = 30;   // final approach to 0 always from the minus side
+const unsigned long HOME_STEP_US = 12500;  // 80 steps/s, constant while searching
+const bool AUTO_HOME_FLAP1 = false;    // re-home after every sorting route once verified
+enum HomeResult { HOME_OK, HOME_STOPPED, HOME_NOT_FOUND };  // here: before generated prototypes
 const int NUDGE_STEPS = 10;
 const int FLAP1_ANGLE = 80;        // tilt for Paper/General/Recycling and the +/- buttons
 const int FLAP1_LIMIT = 90;        // software limit for small manual steps
@@ -292,6 +302,51 @@ bool moveStaggered(Motor &lead, int leadAngle, Motor &follow, int followAngle, l
   return waitUntil(nextL) && waitUntil(nextF);
 }
 
+bool homeSensorActive() {
+  return digitalRead(HOME1_PIN) == HOME_ACTIVE;
+}
+
+// Sweeps flap 1 from -window to +window at constant slow speed, finds where the sensor
+// turns on and off (two equal readings in a row) and makes the middle of that band 0.
+// Sweep and final approach both run in the plus direction, so gear backlash is the same.
+HomeResult homeFlap1() {
+  long window = angleToSteps(HOME_SEARCH_DEG);
+  if (!moveSteps(m1, -window - m1.currentStep)) return HOME_STOPPED;
+  bool startedInBand = homeSensorActive();  // band cut off at the window edge: ignore it
+  bool inBand = false;
+  byte run = 0;
+  long entry = 0, exit = 0;
+  bool found = false;
+  while (m1.currentStep < window && !found) {
+    unsigned long next = micros() + HOME_STEP_US;
+    stepOnce(m1, 1);
+    publishPosition();
+    if (!waitUntil(next)) return HOME_STOPPED;
+    bool active = homeSensorActive();
+    if (startedInBand) {
+      if (!active) startedInBand = false;
+      continue;
+    }
+    run = (active != inBand) ? run + 1 : 0;
+    if (run >= 2) {  // state changed for two steps: it changed at the first of them
+      run = 0;
+      inBand = active;
+      if (inBand) entry = m1.currentStep - 1;
+      else { exit = m1.currentStep - 1; found = true; }
+    }
+  }
+  if (!found || exit - entry > angleToSteps(HOME_MAX_BAND_DEG)) {
+    moveToAngle(m1, 0);
+    return stopRequested ? HOME_STOPPED : HOME_NOT_FOUND;
+  }
+  long center = (entry + exit - 1) / 2;  // last "seen" step is exit - 1
+  m1.currentStep -= center;
+  Serial.print(F("HOME "));
+  Serial.println(-center);  // drift in steps; + = flap 1 stood on the plus side of the true zero
+  if (!moveSteps(m1, -HOME_APPROACH_STEPS - m1.currentStep)) return HOME_STOPPED;
+  return moveSteps(m1, -m1.currentStep) ? HOME_OK : HOME_STOPPED;
+}
+
 // Driver A gets the flap's pins as IN1..IN4, driver B in reverse order (PINOUT.md).
 // Prints which IN LEDs must be lit on each board, e.g. "PHASE 1 +1 A=-23- B=-23-".
 void reportPhase(char flap, const Motor &m) {
@@ -407,6 +462,7 @@ void setup() {
   pinMode(LED_RED, OUTPUT);
   pinMode(LED_YELLOW, OUTPUT);
   pinMode(LED_GREEN, OUTPUT);
+  pinMode(HOME1_PIN, INPUT_PULLUP);
   digitalWrite(LED_RED, HIGH);
   applyPhase(m1);    // flap 1 keeps holding at its assumed zero
   releaseMotor(m2);  // flap 2 has no holding torque at zero
@@ -452,6 +508,8 @@ void loop() {
     Serial.println(F("READY"));
     publishPosition(true);
     reportSpeed();
+    Serial.print(F("SENSOR1 "));
+    Serial.println(homeSensorActive() ? 1 : 0);
     return;
   }
   if (c == 'V' || c == 'v') {
@@ -502,7 +560,19 @@ void loop() {
         showState(MOVING, (c == 'G' || c == 'g') ? F("SORTING GENERAL") : F("SORTING RECYCLE"));
         completed = moveToAngle(m1, angle) && holdOpen() && moveToAngle(m1, 0);
       }
+      if (completed && AUTO_HOME_FLAP1) {
+        HomeResult r = homeFlap1();
+        if (r == HOME_NOT_FOUND) Serial.println(F("WARN HOME_NOT_FOUND"));
+        completed = (r != HOME_STOPPED);
+      }
       break;
+    case 'H': case 'h': {
+      showState(MOVING, F("HOMING FLAP 1"));
+      HomeResult r = homeFlap1();
+      if (r == HOME_NOT_FOUND) { reject(F("HOME_NOT_FOUND")); return; }
+      completed = (r == HOME_OK);
+      break;
+    }
     case '1': completed = manualMove(m1, FLAP1_ANGLE); break;
     case '2': completed = manualMove(m1, -FLAP1_ANGLE); break;
     case '0': completed = manualMove(m1, 0); break;
