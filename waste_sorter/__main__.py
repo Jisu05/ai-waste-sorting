@@ -95,6 +95,10 @@ def main():
     last_preview = 0.0
     level_taper = None
     last_level_print = 0.0
+    last_level_calc = 0.0
+    recorder = None  # V key: record the shown camera view
+    record_started, record_written, record_path = 0.0, 0, None
+    outline = []
     session = time.strftime('%Y%m%d-%H%M%S')
     try:
         while True:
@@ -150,10 +154,13 @@ def main():
                 background = gray.copy()
                 regions = []
                 auto_calibrations += 1
-            level_taper = None
-            outline = []
             # Edges only: an item in the middle does not matter, one over an edge is rejected by the fit.
-            if level_cfg and still >= level_cfg.get('settle_frames', 10):
+            # Measured 4x a second (it costs ~15 ms; the result is sent every 0.5 s).
+            if not (level_cfg and still >= level_cfg.get('settle_frames', 10)):
+                level_taper, outline = None, []
+            elif time.monotonic() - last_level_calc >= 0.25:
+                last_level_calc = time.monotonic()
+                outline = []
                 level_taper = tray_taper(frame, level_cfg, outline)
             if (args.status_json and level_taper is not None and level_ref is not None
                     and time.monotonic() - last_level_print >= 0.5):
@@ -271,19 +278,31 @@ def main():
                 lines[1] = 'Clear the marked tray, remove hands, then press B.'
             for n,line in enumerate(lines):
                 cv2.putText(panel,line,(10,28+n*35),cv2.FONT_HERSHEY_SIMPLEX,.55,(240,240,240),1)
+            shown_frame = np.vstack([view, panel])
+            if recorder is not None:
+                # Constant 15 fps in real time: repeat frames when the loop runs slower.
+                due = int((time.monotonic() - record_started) * 15) + 1
+                while record_written < due:
+                    recorder.write(shown_frame)
+                    record_written += 1
+                cv2.circle(shown_frame, (w - 30, 30), 10, (0, 0, 255), -1)  # REC dot on screen only
+                cv2.putText(shown_frame, 'REC', (w - 80, 37), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 0, 255), 2)
             if args.preview_file:
                 key = 255
                 try:
                     key = ord(keys.get_nowait() or ' ')
                 except queue.Empty:
                     pass
-                if time.monotonic() - last_preview >= 0.08:
+                if time.monotonic() - last_preview >= 0.05:
                     last_preview = time.monotonic()
                     tmp = args.preview_file.with_suffix('.tmp.jpg')
-                    cv2.imwrite(str(tmp), np.vstack([view, panel]), [cv2.IMWRITE_JPEG_QUALITY, 80])
-                    os.replace(tmp, args.preview_file)
+                    cv2.imwrite(str(tmp), shown_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                    try:
+                        os.replace(tmp, args.preview_file)
+                    except PermissionError:
+                        pass  # Windows: the control window is reading the old frame; skip this one
             else:
-                cv2.imshow('Waste sorter - supervised prototype',np.vstack([view,panel]))
+                cv2.imshow('Waste sorter - supervised prototype',shown_frame)
             if not args.preview_file and not raised:
                 # Open in front of other windows once (it otherwise hides behind the editor).
                 cv2.setWindowProperty('Waste sorter - supervised prototype', cv2.WND_PROP_TOPMOST, 1)
@@ -300,6 +319,21 @@ def main():
                 if edge is not None and seen == 0 and not motion:
                     level_ref = edge
                     level_ref_file.write_text(json.dumps({'taper_px': level_ref, 'saved': time.strftime('%Y-%m-%d %H:%M:%S')}))
+            if key == ord('v'):
+                if recorder is None:
+                    Path('runs/recordings').mkdir(parents=True, exist_ok=True)
+                    record_path = Path('runs/recordings') / (time.strftime('%Y%m%d-%H%M%S') + '.mp4')
+                    hh, ww = shown_frame.shape[:2]
+                    # H.264 plays in PowerPoint; fall back to MPEG-4 if this OpenCV build lacks it
+                    recorder = cv2.VideoWriter(str(record_path), cv2.VideoWriter_fourcc(*'avc1'), 15, (ww, hh))
+                    if not recorder.isOpened():
+                        recorder = cv2.VideoWriter(str(record_path), cv2.VideoWriter_fourcc(*'mp4v'), 15, (ww, hh))
+                    record_started, record_written = time.monotonic(), 0
+                    print('Recording', record_path, flush=True)
+                else:
+                    recorder.release()
+                    recorder = None
+                    print('Saved video', record_path.resolve(), flush=True)
             if key == ord('b'):
                 # Recalibration disarms until empty is observed, never directly re-arms.
                 background = gray.copy()
@@ -314,6 +348,8 @@ def main():
                     'ground_truth':None},indent=2))
                 print('Saved', folder/name, flush=True)
     finally:
+        if recorder is not None:
+            recorder.release()
         cap.release()
         cv2.destroyAllWindows()
 

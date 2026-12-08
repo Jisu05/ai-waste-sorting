@@ -1,6 +1,8 @@
 """Manual serial control and optional supervised-camera bridge for the Uno."""
 
+import io
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -29,6 +31,11 @@ class ControlWindow:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Flap-Test (Waste sorter control)")
+        # Keyboard shortcuts like the old camera window: S save photo, B empty tray, L flap 1 level,
+        # V start/stop recording the camera view to runs/recordings/*.mp4.
+        for letter in "sblv":
+            for k in (letter, letter.upper()):
+                self.root.bind(f"<KeyPress-{k}>", lambda e, key=letter: self.camera_key(key))
         self.port = None
         self.buffer = b""
         self.ready = False
@@ -40,6 +47,7 @@ class ControlWindow:
         self.camera_process = None
         self.camera_generation = 0
         self.camera_output = queue.Queue()
+        self.last_camera_poll = None
         self.camera_last_indicator = None
         self.camera_pending_indicator = None
         self.camera_pending_route = None
@@ -164,7 +172,8 @@ class ControlWindow:
         keys.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
         for col, (label, key) in enumerate((("Tray empty (B, 빈 트레이)", "b"),
                                             ("Flap 1 is level (L, 수평 저장)", "l"),
-                                            ("Save image (S, 저장)", "s"))):
+                                            ("Save image (S, 저장)", "s"),
+                                            ("Record video (V, 녹화 시작/정지)", "v"))):
             ttk.Button(keys, text=label, command=lambda k=key: self.camera_key(k)).grid(row=0, column=col, padx=3)
         ttk.Label(camera, textvariable=self.camera_status, wraplength=550).grid(
             row=1, column=0, columnspan=4, sticky="w", pady=(8, 0)
@@ -217,9 +226,9 @@ class ControlWindow:
         except ValueError:
             self.camera_status.set("Camera index must be a number")
             return
-        weights = PROJECT_ROOT / "weights/round2h_s_best.pt"
+        weights = PROJECT_ROOT / "weights/round2j_s_best.pt"
         if not weights.is_file():
-            self.camera_status.set("Model missing: weights/round2h_s_best.pt")
+            self.camera_status.set("Model missing: weights/round2j_s_best.pt")
             return
         args = [sys.executable, "-m", "waste_sorter", "--camera", str(index),
                 "--weights", str(weights), "--config", "config/device_3bin.json",
@@ -230,6 +239,8 @@ class ControlWindow:
             process = subprocess.Popen(
                 args, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stdin=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, bufsize=1,
+                # Windows would otherwise decode the child's output with the local code page (cp949).
+                encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             )
         except OSError as exc:
             self.camera_status.set(f"Camera could not start: {exc}")
@@ -269,24 +280,29 @@ class ControlWindow:
         if self.camera_process is not None and mtime is not None and mtime != self.preview_mtime:
             self.preview_mtime = mtime
             try:
-                image = Image.open(self.preview_file)
+                # Read the bytes first so the file is not held open: on Windows an open file
+                # makes the camera's os.replace() fail.
+                image = Image.open(io.BytesIO(self.preview_file.read_bytes()))
                 image.load()
             except OSError:
                 image = None  # caught mid-write; next frame
             if image is not None:
                 width = max(480, self.video.winfo_width() - 4)
-                image = image.resize((width, int(image.height * width / image.width)))
+                if width != image.width:
+                    image = image.resize((width, int(image.height * width / image.width)), Image.BILINEAR)
                 self.preview_image = ImageTk.PhotoImage(image)
                 self.video.configure(image=self.preview_image, text="")
         elif self.camera_process is None and self.preview_image is not None:
             self.preview_image = None
             self.video.configure(image="", text="Camera off (카메라 꺼짐)")
-        self.root.after(80, self.show_preview)
+        self.root.after(40, self.show_preview)
 
     def read_camera_output(self, process, generation):
         for line in process.stdout:
-            self.camera_output.put((generation, "line", line.strip()))
-        self.camera_output.put((generation, "exit", process.wait()))
+            # Stamp the arrival time here: this thread keeps reading even while the window is busy
+            # (dragged, resized), so a decision is not judged stale just because the window was slow.
+            self.camera_output.put((generation, "line", line.strip(), time.monotonic()))
+        self.camera_output.put((generation, "exit", process.wait(), time.monotonic()))
 
     def stop_camera(self):
         process = self.camera_process
@@ -305,9 +321,14 @@ class ControlWindow:
         self.update_controls()
 
     def poll_camera(self):
+        now = time.monotonic()
+        if self.last_camera_poll is not None and now - self.last_camera_poll > 1.0:
+            with open(PROJECT_ROOT / "runs/camera_events.log", "a", encoding="utf-8") as log:
+                log.write(f"{time.strftime('%H:%M:%S')} window was busy for {now - self.last_camera_poll:.1f}s\n")
+        self.last_camera_poll = now
         for _ in range(50):
             try:
-                generation, kind, payload = self.camera_output.get_nowait()
+                generation, kind, payload, received_at = self.camera_output.get_nowait()
             except queue.Empty:
                 break
             if generation != self.camera_generation:
@@ -337,7 +358,7 @@ class ControlWindow:
             elif event.get("type") == "level":
                 self.handle_camera_level(event)
             elif "event_id" in event:
-                self.handle_camera_route(event)
+                self.handle_camera_route(event, received_at)
         if self.camera_output.empty():
             self.pump_camera_commands()
         self.root.after(100, self.poll_camera)
@@ -376,10 +397,12 @@ class ControlWindow:
         if indicator and indicator != self.camera_last_indicator:
             self.camera_pending_indicator = indicator
 
-    def handle_camera_route(self, event):
+    def handle_camera_route(self, event, received_at=None):
         if self.camera_wait_for_empty:
             return
-        route = route_for_event(event)
+        # Age is measured at arrival. Later events still queued behind this one (motion, a new item)
+        # cancel it in handle_camera_scene before pump_camera_commands runs on an empty queue.
+        route = route_for_event(event, now=received_at)
         if route is None:
             self.camera_status.set("Camera decision blocked: not clearly one single object (물건 하나로 확실하지 않음)")
             return
