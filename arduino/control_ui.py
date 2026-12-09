@@ -27,6 +27,25 @@ STEPS_PER_REV = 2048
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+def find_c920_index():
+    """Windows: DirectShow camera number whose name contains "C920", else None.
+
+    The numbering changes when cameras are replugged or the laptop restarts, so the
+    window looks the C920e up by name instead of trusting a fixed number.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        from pygrabber.dshow_graph import FilterGraph
+        names = FilterGraph().get_input_devices()
+    except Exception:  # pygrabber missing or COM error: fall back to a typed number
+        return None
+    for index, name in enumerate(names):
+        if "C920" in name.upper():
+            return index
+    return None
+
+
 class ControlWindow:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -57,7 +76,8 @@ class ControlWindow:
 
         self.port_name = tk.StringVar()
         # C920e: index 2 on the Windows PC, 0 on the Mac (1 and 2 there are FaceTime/iPhone).
-        self.camera_index = tk.StringVar(value="0" if sys.platform == "darwin" else "2")
+        # "auto" = look the C920e up by name on Windows; a typed number overrides it.
+        self.camera_index = tk.StringVar(value="0" if sys.platform == "darwin" else "auto")
         self.auto_sort = tk.BooleanVar(value=False)
         # Flap 1 auto level from the camera's tray-edge measurement (nudge +/-, then Z).
         self.auto_level = tk.BooleanVar(value=True)  # checks at start and after every sort; needs a saved level (L)
@@ -221,11 +241,18 @@ class ControlWindow:
                 or self.steps != (0, 0) or not self.zero_confirmed.get()):
             self.camera_status.set("Connect first and confirm both flaps are at 0° (먼저 연결하고 0° 확인 체크)")
             return
-        try:
-            index = int(self.camera_index.get())
-        except ValueError:
-            self.camera_status.set("Camera index must be a number")
-            return
+        typed = self.camera_index.get().strip().lower()
+        if typed == "auto":
+            index = find_c920_index()
+            if index is None:
+                self.camera_status.set("C920 camera not found: plug it in, or type its number (카메라 번호 입력)")
+                return
+        else:
+            try:
+                index = int(typed)
+            except ValueError:
+                self.camera_status.set("Camera index must be a number or auto")
+                return
         weights = PROJECT_ROOT / "weights/round2j_s_best.pt"
         if not weights.is_file():
             self.camera_status.set("Model missing: weights/round2j_s_best.pt")
